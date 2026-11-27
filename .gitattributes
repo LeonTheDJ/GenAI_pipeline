@@ -1,0 +1,33 @@
+# Auto-detect text files and normalize line endings to LF (recommended on Windows)
+* text=auto eol=lf
+
+# Explicitly declare text files
+*.md text
+*.json text
+*.yaml text
+*.yml text
+*.ts text
+*.tsx text
+*.js text
+*.jsx text
+*.css text
+*.html text
+*.py text
+*.sh text eol=lf
+
+# Windows batch/PowerShell scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files (especially relevant for AI image workflows)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.avif binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
