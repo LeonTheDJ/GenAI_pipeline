@@ -7,4 +7,7 @@
 5. planning/task.md erstellt und die Aufgabe als Markdown gespeichert und formatiert mit Überschriften fettgedruckt etc.
 6. planning/task.md ergänzt durch in eckigen Klammern [] stehende Anweisungen für die Planung mit der KI Später. Dafür wurden dann documentation\genAiUsage.md und documentation\interactions.md erstellt
 7. gitignore und git attributes erstellt.
-8. Brainstorming mit der KI.
+8. Eigene Skills ins Projekt gezogen.
+9. Brainstorming mit der KI zu Aufgabe, UI, Skills, Frameworks.Erstellen von wireframes.md und architecture.md basierend auf den Brainstorming-Ergebnissen.
+11. 
+10. 

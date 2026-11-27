@@ -1,5 +1,5 @@
 # Private project documentation & notes
-#documentation/
+documentation/interactions.md
 
 # Environment variables & API keys (e.g. fal.ai key)
 .env

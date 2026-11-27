@@ -3,11 +3,13 @@ import os
 import subprocess
 import re
 
+
 def run_command(command, shell=False):
     result = subprocess.run(command, capture_output=True, shell=shell)
-    stdout = result.stdout.decode('utf-8', errors='ignore')
-    stderr = result.stderr.decode('utf-8', errors='ignore')
+    stdout = result.stdout.decode("utf-8", errors="ignore")
+    stderr = result.stderr.decode("utf-8", errors="ignore")
     return result.returncode, stdout, stderr
+
 
 def print_warning(message):
     print("=" * 60)
@@ -15,6 +17,21 @@ def print_warning(message):
     print("=" * 60)
     print(message)
     print("=" * 60)
+
+
+def load_blocked_company_names():
+    terms = []
+    env_val = os.environ.get("BLOCKED_COMPANY_NAMES", "")
+    if os.path.exists(".env"):
+        with open(".env", "r", encoding="utf-8", errors="ignore") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if line.startswith("BLOCKED_COMPANY_NAMES="):
+                    env_val = line.split("=", 1)[1].strip().strip("\"'")
+    if env_val:
+        terms = [t.strip() for t in env_val.split(",") if t.strip()]
+    return terms
+
 
 def main():
     if len(sys.argv) < 2:
@@ -28,16 +45,14 @@ def main():
     if is_breaking:
         if not commit_msg.startswith("!"):
             commit_msg = f"! {commit_msg}"
-    else:
-        # Check if the commit message has a prefix like type: description
-        # if not, warn the user, but we can allow it or enforce it
-        pass
 
     # 1. Check if .env is tracked by Git
     returncode, stdout, stderr = run_command(["git", "ls-files", "--error-unmatch", ".env"])
     if returncode == 0:
-        print_warning("The sensitive file '.env' is being tracked by Git!\n"
-                      "Please remove it from tracking first: git rm --cached .env")
+        print_warning(
+            "The sensitive file '.env' is being tracked by Git!\n"
+            "Please remove it from tracking first: git rm --cached .env"
+        )
         sys.exit(1)
 
     # 2. Get all staged files
@@ -51,40 +66,79 @@ def main():
         print("No staged changes to commit.")
         sys.exit(0)
 
-    # 3. Check staged changes for secrets and absolute paths
+    # 3. Check staged changes for secrets, absolute paths, company names, and external web URLs
     failures = []
-    
-    # Check for absolute path patterns
+
     abs_path_pattern = re.compile(r"[a-zA-Z]:[/\\]Users[/\\][a-zA-Z0-9_\-\.]+", re.IGNORECASE)
-    
-    # Check for hardcoded API key / secrets patterns
-    # Matches patterns like GEMINI_API_KEY="AIza..." or GEMINI_API_KEY='...'
+
     secret_patterns = [
         re.compile(r"GEMINI_API_KEY\s*=\s*[\"'](AQ\.[a-zA-Z0-9_\-]+)[\"']", re.IGNORECASE),
         re.compile(r"api_key\s*=\s*[\"'](AQ\.[a-zA-Z0-9_\-]+)[\"']", re.IGNORECASE),
+        re.compile(r"AIzaSy[a-zA-Z0-9_\-]{20,}"),
+        re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"),
     ]
+
+    # External web addresses (http/https/www), excluding localhost / 127.0.0.1
+    web_url_pattern = re.compile(
+        r"\b(?:https?://(?!(?:localhost|127\.0\.0\.1)\b)[^\s\"')>\]`]+|www\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}[^\s\"')>\]`]*)",
+        re.IGNORECASE,
+    )
+
+    blocked_companies = load_blocked_company_names()
+    company_patterns = [
+        re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE) for name in blocked_companies
+    ]
+
+    for comp_pat in company_patterns:
+        if comp_pat.search(commit_msg):
+            failures.append(f"Blocked company name found in commit message: '{commit_msg}'")
+    if web_url_pattern.search(commit_msg):
+        failures.append(f"External web address found in commit message: '{commit_msg}'")
+
+    binary_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".avif", ".pdf", ".woff", ".woff2"}
 
     for file in staged_files:
         if not os.path.exists(file):
             continue
-            
-        # Get only the staged diff to scan what is actually being added
-        code, diff_out, diff_err = run_command(["git", "diff", "--cached", file])
+        _, ext = os.path.splitext(file.lower())
+        if ext in binary_exts:
+            continue
+
+        # Skip scanning safe_commit.py regex literals for PRIVATE KEY / AIzaSy
+        is_self = file.replace("\\", "/").endswith("skills/git-commit-version/scripts/safe_commit.py")
+
+        code, diff_out, _ = run_command(["git", "diff", "--cached", file])
         if code != 0:
             continue
 
-        # Look at added lines (starting with '+')
-        added_lines = [line[1:] for line in diff_out.splitlines() if line.startswith("+") and not line.startswith("+++")]
+        added_lines = [
+            line[1:]
+            for line in diff_out.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
 
-        for line_num, line in enumerate(added_lines, 1):
-            # Check for absolute paths
+        for line in added_lines:
             if abs_path_pattern.search(line):
                 failures.append(f"Absolute path found in {file} (added line: {line.strip()})")
-            
-            # Check for secrets
-            for pattern in secret_patterns:
-                if pattern.search(line):
-                    failures.append(f"Potential hardcoded API key or secret found in {file} (added line: {line.strip()})")
+
+            if not is_self:
+                for pattern in secret_patterns:
+                    if pattern.search(line):
+                        failures.append(
+                            f"Potential hardcoded API key or secret found in {file} (added line: {line.strip()})"
+                        )
+
+                url_match = web_url_pattern.search(line)
+                if url_match:
+                    failures.append(
+                        f"External web address '{url_match.group(0)}' found in {file} (added line: {line.strip()})"
+                    )
+
+            for comp_pat in company_patterns:
+                if comp_pat.search(line):
+                    failures.append(
+                        f"Blocked company name found in {file} (added line: {line.strip()})"
+                    )
 
     if failures:
         print_warning("\n".join(failures))
@@ -94,7 +148,6 @@ def main():
     print("Safety checks passed successfully.")
     print(f"Running git commit with message: '{commit_msg}'")
 
-    # Run the commit
     code, out, err = run_command(["git", "commit", "-m", commit_msg])
     if code == 0:
         print(out)
@@ -102,6 +155,7 @@ def main():
     else:
         print(f"Commit failed:\n{err}\n{out}")
         sys.exit(code)
+
 
 if __name__ == "__main__":
     main()

@@ -1,6 +1,6 @@
 ---
 name: git-commit-version
-description: Naming conventions and safety checks for commits. Ensures commits are clean of secrets, use relative paths, and follow the specified format (with "!" for breaking changes).
+description: Naming conventions and safety checks for commits. Ensures commits are clean of secrets, company names, external web addresses, and absolute paths, and follow the specified format (with "!" for breaking changes).
 ---
 
 # Git Commit Version Skill
@@ -35,6 +35,7 @@ The safety check consists of:
 4. **No GCP Service Account Keys or Certificates**: Scan staged files for patterns like `"private_key"`, `-----BEGIN PRIVATE KEY-----`, or certificate file extensions (`.pem`, `.p12`).
 5. **No Google API Keys**: Ensure no Google Cloud/Gemini API keys (typically starting with `AIzaSy`) are hardcoded.
 6. **Clean Config Templates**: Confirm that shared templates (such as `.env.example` or `*.tfvars` files) only contain generic placeholders and no real environment variables.
+7. **No Company Names or Web Addresses**: Ensure no real/evaluating company or client organization names and no external web URLs or corporate domain addresses appear in any committed or pushed material (local development addresses like `localhost` are permitted where needed for setup docs). Optional company terms can also be listed in `.env` via `BLOCKED_COMPANY_NAMES` (comma-separated) for automated scanning without storing those names in version control.
 
 ---
 
