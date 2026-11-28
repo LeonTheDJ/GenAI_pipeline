@@ -333,18 +333,37 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         },
       });
     } else {
-      // Restyle prompt in another text-to-image model while preserving lineage edge
-      const restyleModel =
-        parentNode.model_id === 'recraft-v3' ? 'imagen-4' : 'recraft-v3';
+      // Restyle using a different image-guided model so the source image is actually used
+      let restyleModel = 'flux-dev-img2img';
+      let restyleOp: OperationMode = 'variation';
+      let restyleParams: AdvancedParametersInput = { strength: 0.72 };
+
+      if (parentNode.model_id === 'flux-dev-img2img') {
+        restyleModel = models.find((m) => m.id === 'flux-kontext')?.id ?? 'fast-lightning-img2img';
+        restyleOp = restyleModel === 'flux-kontext' ? 'edit' : 'variation';
+        restyleParams = restyleOp === 'variation' ? { strength: 0.72 } : {};
+      } else if (parentNode.model_id === 'flux-kontext') {
+        restyleModel = models.find((m) => m.id === 'flux-dev-img2img')?.id ?? 'fast-lightning-img2img';
+        restyleOp = 'variation';
+        restyleParams = { strength: 0.72 };
+      } else if (parentNode.cost_tier === 'budget') {
+        restyleModel =
+          parentNode.model_id === 'fast-lightning-img2img'
+            ? models.find((m) => m.id === 'flux-dev-img2img')?.id ?? 'flux-kontext'
+            : models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'flux-dev-img2img';
+        restyleOp = restyleModel === 'flux-kontext' ? 'edit' : 'variation';
+        restyleParams = restyleOp === 'variation' ? { strength: 0.72 } : {};
+      }
+
       set({
         viewMode: 'studio',
         composer: {
           prompt: parentNode.operation === 'upload' ? '' : parentNode.prompt,
           modelId: restyleModel,
-          operation: 'generate',
+          operation: restyleOp,
           aspectRatio: (parentNode.aspect_ratio as AspectRatio) || '4:5',
           parentNodeId: parentNode.id,
-          parameters: {},
+          parameters: restyleParams,
         },
       });
     }
@@ -540,10 +559,26 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       operation: resolvedHandle,
     };
 
+    const sourceNodeObj = activeSession.nodes.find((n) => n.id === sourceId);
+    const isTextSource = sourceNodeObj?.operation === 'text';
+
     set({
       activeSession: {
         ...activeSession,
         edges: [...filteredEdges, optimisticEdge],
+        nodes: activeSession.nodes.map((n) => {
+          if (n.id !== targetId) return n;
+          if (!isTextSource && (!isBlend || resolvedHandle === 'image_1')) {
+            const inputChanged = n.parent_node_id !== sourceId;
+            return {
+              ...n,
+              parent_node_id: sourceId,
+              source_image_url: sourceNodeObj?.image_url ?? n.source_image_url,
+              status: inputChanged && n.status === 'completed' ? 'draft' : n.status,
+            };
+          }
+          return n;
+        }),
       },
     });
 
@@ -598,8 +633,10 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     });
     try {
       const res = await studioApi.removeBackground(activeSession.id, sourceNodeId, existingNodeId);
+      const budget = await studioApi.getBudget().catch(() => null);
       set((state) => ({
         activeSession: res.session,
+        budget: budget ?? state.budget,
         generatingNodeIds: existingNodeId
           ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
           : state.generatingNodeIds,
@@ -746,10 +783,22 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     });
 
     try {
+      const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
+      const wiredImageEdge = activeSession.edges.find(
+        (e) =>
+          e.target === node.id &&
+          nodeMap.get(e.source)?.operation !== 'text' &&
+          (node.operation !== 'blend' ||
+            e.target_handle === 'image_1' ||
+            e.target_handle === 'input' ||
+            !e.target_handle),
+      );
+      const effectiveParentId = wiredImageEdge?.source ?? node.parent_node_id ?? null;
+
       const res = await studioApi.generate({
         session_id: activeSession.id,
         node_id: node.id,
-        parent_node_id: node.parent_node_id ?? null,
+        parent_node_id: effectiveParentId,
         model_id: node.model_id,
         operation: node.operation as OperationMode,
         prompt: node.prompt.trim(),

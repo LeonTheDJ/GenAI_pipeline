@@ -3,6 +3,7 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel
+from app.adapters.birefnet_rembg import BIREFNET_ESTIMATED_COST_EUR, remove_background_fal
 from app.adapters.registry import model_registry
 from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
 from app.schemas.generation import (
@@ -20,7 +21,6 @@ from app.schemas.generation import (
     UnifiedGenerationRequest,
 )
 from app.schemas.models import ModelDescriptor
-from app.services.background_removal import remove_background_local
 from app.services.copilot.base import CopilotBriefRequest, CopilotServiceProtocol, PromptSuggestion
 from app.services.copilot.disabled import get_copilot_service
 from app.services.cost_tracker import BudgetSummary, cost_tracker
@@ -323,9 +323,33 @@ async def generate_image(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     session = session_storage.get_or_create_session(req.session_id)
+    existing_node = (
+        next((n for n in session.nodes if n.id == req.node_id), None)
+        if req.node_id
+        else None
+    )
+
+    # For existing canvas nodes, prefer the active wired non-text incoming edge as source of truth
+    effective_parent_id = req.parent_node_id
+    if existing_node:
+        node_by_id = {n.id: n for n in session.nodes}
+        wired_image_edge = next(
+            (
+                e
+                for e in reversed(session.edges)
+                if e.target == existing_node.id
+                and e.source in node_by_id
+                and node_by_id[e.source].operation != "text"
+                and (existing_node.operation != "blend" or e.target_handle in (None, "image_1", "input"))
+            ),
+            None,
+        )
+        if wired_image_edge:
+            effective_parent_id = wired_image_edge.source
+
     parent_node = (
-        next((n for n in session.nodes if n.id == req.parent_node_id), None)
-        if req.parent_node_id
+        next((n for n in session.nodes if n.id == effective_parent_id), None)
+        if effective_parent_id
         else None
     )
 
@@ -339,16 +363,11 @@ async def generate_image(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    existing_node = (
-        next((n for n in session.nodes if n.id == req.node_id), None)
-        if req.node_id
-        else None
-    )
     effective_ratio, ratio_note = adapter.resolve_aspect_ratio(req.aspect_ratio)
 
     if existing_node:
         target_node = existing_node
-        target_node.parent_node_id = req.parent_node_id
+        target_node.parent_node_id = effective_parent_id
         target_node.operation = req.operation
         target_node.label = f"Step {target_node.step_index} • {_operation_title(req.operation)}"
         target_node.model_id = adapter.descriptor.id
@@ -394,7 +413,7 @@ async def generate_image(
         )
         session.nodes.append(target_node)
 
-    session_storage.ensure_edge(session, req.parent_node_id, target_node.id, req.operation)
+    session_storage.ensure_edge(session, effective_parent_id, target_node.id, req.operation)
     session.selected_node_id = target_node.id
     session_storage.save_session(session)
 
@@ -469,11 +488,20 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
         source_handle=req.source_handle,
         target_handle=req.target_handle,
     )
+    source_node = next((n for n in session.nodes if n.id == req.source), None)
     target_node = next((n for n in session.nodes if n.id == req.target), None)
-    if target_node and (
-        target_node.operation != "blend" or req.target_handle in (None, "image_1")
+    if (
+        target_node
+        and source_node
+        and source_node.operation != "text"
+        and (target_node.operation != "blend" or req.target_handle in (None, "image_1", "input"))
     ):
+        input_changed = target_node.parent_node_id != req.source
         target_node.parent_node_id = req.source
+        if source_node.image_url:
+            target_node.source_image_url = source_node.image_url
+        if input_changed and target_node.status == "completed" and target_node.operation not in UTILITY_OPERATIONS - {"remove_bg"}:
+            target_node.status = "draft"
     return session_storage.save_session(session)
 
 
@@ -492,7 +520,10 @@ async def disconnect_edge(session_id: str, edge_id: str) -> SessionGraph:
 
 
 @router.post("/tools/remove-background", response_model=GenerationResponse)
-async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
+async def tool_remove_background(
+    req: RemoveBgRequest,
+    api_key: str = Depends(resolve_fal_key),
+) -> GenerationResponse:
     session = session_storage.get_session(req.session_id)
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
@@ -504,6 +535,13 @@ async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
             detail="Source node must have a completed image.",
         )
 
+    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(None, source_node)
+    if not resolved_source_for_fal:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not resolve source image for background removal.",
+        )
+
     existing_node = (
         next((n for n in session.nodes if n.id == req.node_id), None)
         if req.node_id
@@ -511,6 +549,13 @@ async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
     )
     if existing_node:
         target_node = existing_node
+        target_node.parent_node_id = source_node.id
+        target_node.source_image_url = source_node.image_url
+        target_node.model_id = "birefnet-rembg"
+        target_node.model_name = "BiRefNet Remove BG"
+        target_node.provider = "fal.ai"
+        target_node.cost_tier = "budget"
+        target_node.estimated_cost_eur = BIREFNET_ESTIMATED_COST_EUR
         target_node.status = "running"
         target_node.error_message = None
     else:
@@ -525,11 +570,11 @@ async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
             label=f"Step {step_idx} • Remove Background",
             operation="remove_bg",
             status="running",
-            model_id="local-rembg",
-            model_name="Local RemBG (U2Net)",
-            provider="Local CPU/GPU",
+            model_id="birefnet-rembg",
+            model_name="BiRefNet Remove BG",
+            provider="fal.ai",
             cost_tier="budget",
-            estimated_cost_eur=0.0,
+            estimated_cost_eur=BIREFNET_ESTIMATED_COST_EUR,
             prompt="Salient background extraction",
             aspect_ratio=source_node.aspect_ratio,
             effective_aspect_ratio=source_node.effective_aspect_ratio,
@@ -546,18 +591,33 @@ async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
     start_ts = time.perf_counter()
     ACTIVE_RUNNING_NODES.add(target_node.id)
     try:
-        raw_bytes = await session_storage.load_image_bytes(source_node.image_url)
-        cutout_bytes, mask_bytes, width, height = await remove_background_local(raw_bytes)
+        cutout_bytes, mask_bytes, width, height, remote_url = await remove_background_fal(
+            resolved_source_for_fal, api_key
+        )
         cutout_url = session_storage.save_raw_asset(cutout_bytes, f"{target_node.id}_cutout.png")
         mask_url = session_storage.save_raw_asset(mask_bytes, f"{target_node.id}_mask.png")
 
         target_node.status = "completed"
+        target_node.remote_image_url = remote_url
         target_node.image_url = cutout_url
         target_node.mask_url = mask_url
         target_node.width = width
         target_node.height = height
         target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
         session_storage.save_session(session)
+
+        cost_tracker.record_generation(
+            timestamp=target_node.created_at,
+            session_id=session.id,
+            node_id=target_node.id,
+            model_id=target_node.model_id,
+            model_name=target_node.model_name,
+            cost_tier=target_node.cost_tier,
+            estimated_cost_eur=target_node.estimated_cost_eur,
+            duration_ms=target_node.duration_ms,
+            aspect_ratio=target_node.effective_aspect_ratio,
+        )
+
         return GenerationResponse(node=target_node, session=session)
     except Exception as exc:
         target_node.status = "error"
@@ -565,8 +625,8 @@ async def tool_remove_background(req: RemoveBgRequest) -> GenerationResponse:
         target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
         session_storage.save_session(session)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Local background removal failed: {exc}",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Background removal failed: {exc}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)

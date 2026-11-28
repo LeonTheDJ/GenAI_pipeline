@@ -317,3 +317,142 @@ def test_budget_ledger_and_stuck_running_node_recovery(
     assert recovered["nodes"][0]["id"] == n_draft["id"]
     assert recovered["nodes"][0]["status"] == "error"
     assert "interrupted" in (recovered["nodes"][0]["error_message"] or "").lower()
+
+
+def test_birefnet_remove_background_and_cost_tracking(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    captured_calls: list[dict[str, Any]] = []
+
+    async def fake_subscribe(
+        self: Any,
+        application: str,
+        arguments: dict[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        captured_calls.append({"endpoint": application, "arguments": arguments})
+        return {"image": {"url": TINY_PNG_DATA_URI, "width": 1, "height": 1}}
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", fake_subscribe)
+
+    up_resp = test_client.post(
+        "/api/uploads",
+        files={"file": ("subject.png", TINY_PNG_BYTES, "image/png")},
+    ).json()
+    sid = up_resp["session"]["id"]
+    src_id = up_resp["node"]["id"]
+
+    rembg_resp = test_client.post(
+        "/api/tools/remove-background",
+        json={"session_id": sid, "source_node_id": src_id},
+    )
+    assert rembg_resp.status_code == 200
+    node = rembg_resp.json()["node"]
+    assert node["status"] == "completed"
+    assert node["model_id"] == "birefnet-rembg"
+    assert node["image_url"].endswith("_cutout.png")
+    assert node["mask_url"].endswith("_mask.png")
+    assert captured_calls[-1]["endpoint"] == "fal-ai/birefnet"
+    assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
+
+    budget = test_client.get("/api/budget").json()
+    assert budget["total_generations"] == 1
+    assert budget["total_spend_eur"] == pytest.approx(0.001)
+
+
+def test_rewire_completed_edit_node_uses_new_input_image(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    captured_images: list[str] = []
+
+    async def fake_subscribe(
+        self: Any,
+        application: str,
+        arguments: dict[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        captured_images.append(arguments["image_url"])
+        return {
+            "images": [{"url": TINY_PNG_DATA_URI, "width": 1, "height": 1}],
+            "seed": 111,
+        }
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", fake_subscribe)
+
+    # Create two distinct uploaded images (1x1 PNG vs 2x1 PNG)
+    import io
+    from PIL import Image
+
+    buf_b = io.BytesIO()
+    Image.new("RGB", (2, 1), color=(255, 0, 0)).save(buf_b, format="PNG")
+    bytes_b = buf_b.getvalue()
+
+    up_a = test_client.post(
+        "/api/uploads",
+        files={"file": ("img_a.png", TINY_PNG_BYTES, "image/png")},
+    ).json()
+    sid = up_a["session"]["id"]
+    node_a_id = up_a["node"]["id"]
+
+    up_b = test_client.post(
+        "/api/uploads",
+        data={"session_id": sid},
+        files={"file": ("img_b.png", bytes_b, "image/png")},
+    ).json()
+    node_b_id = up_b["node"]["id"]
+
+    edit_draft = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={
+            "parent_node_id": node_a_id,
+            "model_id": "flux-kontext",
+            "operation": "edit",
+            "prompt": "Add warm studio rim light",
+            "aspect_ratio": "1:1",
+        },
+    ).json()["node"]
+
+    # First run uses Image A
+    gen1 = test_client.post(
+        "/api/generate",
+        json={
+            "session_id": sid,
+            "node_id": edit_draft["id"],
+            "parent_node_id": node_a_id,
+            "model_id": "flux-kontext",
+            "operation": "edit",
+            "prompt": "Add warm studio rim light",
+            "aspect_ratio": "1:1",
+        },
+    )
+    assert gen1.status_code == 200
+    first_input_uri = captured_images[-1]
+
+    # Re-wire Image B into the completed edit node
+    rewired_session = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": node_b_id, "target": edit_draft["id"], "target_handle": "input"},
+    ).json()
+    rewired_edit = next(n for n in rewired_session["nodes"] if n["id"] == edit_draft["id"])
+    assert rewired_edit["parent_node_id"] == node_b_id
+    assert rewired_edit["status"] == "draft"
+
+    # Second run (even if client passed stale parent_node_id=node_a_id) must use wired Image B
+    gen2 = test_client.post(
+        "/api/generate",
+        json={
+            "session_id": sid,
+            "node_id": edit_draft["id"],
+            "parent_node_id": node_a_id,
+            "model_id": "flux-kontext",
+            "operation": "edit",
+            "prompt": "Add warm studio rim light",
+            "aspect_ratio": "1:1",
+        },
+    )
+    assert gen2.status_code == 200
+    second_input_uri = captured_images[-1]
+    assert second_input_uri != first_input_uri
+    assert gen2.json()["node"]["parent_node_id"] == node_b_id
