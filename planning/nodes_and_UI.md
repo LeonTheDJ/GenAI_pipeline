@@ -88,10 +88,13 @@ This document defines the functional node architecture, data contracts, executio
 ---
 
 ### 1.6 Blend Images Node
-- **Inputs:**
-  - `base_image` (`Image (RGBA)`): Bottom background layer.
-  - `layer_image` (`Image (RGBA)`): Top overlay layer (typically passed through a `Transform Node`).
-  - `mask` (`Mask (Grayscale)`, optional): Spatial alpha blend guide (from `Remove Background` output or `Load Image` R-channel).
+- **Inputs (2 Singular Slots):**
+  - `image_1` (`Image (RGBA)`): Bild 1 — Bottom background layer (singular input; dropping a new wire replaces the existing one).
+  - `image_2` (`Image (RGBA)`): Bild 2 — Top overlay layer (singular input; dropping a new wire replaces the existing one).
+- **Connection Multiplicity & Shortcuts Rule:**
+  - `Blend Images` is the **only** node with 2 input ports (`image_1` and `image_2`).
+  - **All other nodes** (`Color Correct`, `Transform`, `Remove Background`, `Generation Card`) accept strictly **1 single incoming connection** (`input`) and automatically disconnect any existing wire when a new connection is dropped.
+  - Selecting any wire or node on the canvas and pressing `Delete` or `Backspace` deletes it immediately (alongside the trash-bin icon on nodes).
 - **Parameters:**
   - `blend_mode` (`enum`: `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`): Compositing blend formula.
   - `opacity` (`float [0.0, 1.0]`, default: 1.0): Global overlay transparency.

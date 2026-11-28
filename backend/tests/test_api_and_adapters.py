@@ -205,3 +205,115 @@ def test_copilot_extension_seam_is_disabled_in_v1(test_client: TestClient):
         json={"brief": "Organic oat milk launch", "target_model_id": "flux-schnell"},
     )
     assert resp.status_code == 501
+
+
+
+def test_single_input_replacement_and_two_input_blend_rules(test_client: TestClient):
+    session = test_client.post("/api/sessions", json={"name": "Wiring Rules Test"}).json()
+    sid = session["id"]
+
+    src_a = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt A"}).json()["node"]
+    src_b = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt B"}).json()["node"]
+    src_c = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt C"}).json()["node"]
+    color_node = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "color_correct"}).json()["node"]
+    blend_node = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "blend"}).json()["node"]
+
+    # 1. Single-input node: connecting src_b replaces src_a automatically
+    g1 = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": src_a["id"], "target": color_node["id"], "target_handle": "input"},
+    ).json()
+    assert len([e for e in g1["edges"] if e["target"] == color_node["id"]]) == 1
+
+    g2 = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": src_b["id"], "target": color_node["id"], "target_handle": "input"},
+    ).json()
+    color_edges = [e for e in g2["edges"] if e["target"] == color_node["id"]]
+    assert len(color_edges) == 1
+    assert color_edges[0]["source"] == src_b["id"]
+
+    # 2. Blend node: allows 2 singular inputs (image_1 and image_2) and replaces occupied slot
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": src_a["id"], "target": blend_node["id"], "target_handle": "image_1"},
+    )
+    g_blend = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": src_b["id"], "target": blend_node["id"], "target_handle": "image_2"},
+    ).json()
+    blend_edges = [e for e in g_blend["edges"] if e["target"] == blend_node["id"]]
+    assert len(blend_edges) == 2
+
+    # Dropping src_c onto image_2 replaces src_b while preserving src_a on image_1
+    g_blend2 = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": src_c["id"], "target": blend_node["id"], "target_handle": "image_2"},
+    ).json()
+    blend_edges2 = {e["target_handle"]: e for e in g_blend2["edges"] if e["target"] == blend_node["id"]}
+    assert len(blend_edges2) == 2
+    assert blend_edges2["image_1"]["source"] == src_a["id"]
+    assert blend_edges2["image_2"]["source"] == src_c["id"]
+
+    # 3. Deleting an edge (Delete/Backspace wire action) removes only that wire
+    edge_to_delete = blend_edges2["image_2"]["id"]
+    g_after_del = test_client.delete(f"/api/sessions/{sid}/edges/{edge_to_delete}").json()
+    remaining_blend = [e for e in g_after_del["edges"] if e["target"] == blend_node["id"]]
+    assert len(remaining_blend) == 1
+    assert remaining_blend[0]["target_handle"] == "image_1"
+
+
+def test_budget_ledger_and_stuck_running_node_recovery(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def fake_subscribe(
+        self: Any,
+        application: str,
+        arguments: dict[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return {
+            "images": [{"url": TINY_PNG_DATA_URI, "width": 512, "height": 512}],
+            "seed": 777,
+        }
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", fake_subscribe)
+
+    gen = test_client.post(
+        "/api/generate",
+        json={
+            "model_id": "sana",
+            "operation": "generate",
+            "prompt": "Budget ledger verification",
+            "aspect_ratio": "1:1",
+        },
+    ).json()
+    sid = gen["session"]["id"]
+
+    # Verify persistent budget summary records the 0.001 EUR spend even after session deletion
+    test_client.delete(f"/api/sessions/{sid}")
+    budget = test_client.get("/api/budget").json()
+    assert budget["total_generations"] == 1
+    assert budget["total_spend_eur"] == pytest.approx(0.001)
+    assert budget["remaining_budget_eur"] == pytest.approx(29.999)
+
+    # Verify stuck 'running' node auto-recovery on session load
+    s2 = test_client.post("/api/sessions", json={"name": "Recovery Test"}).json()
+    sid2 = s2["id"]
+    n_draft = test_client.post(
+        f"/api/sessions/{sid2}/nodes",
+        json={"operation": "remove_bg"},
+    ).json()["node"]
+
+    # Simulate crashed server leaving status='running' on disk
+    import json
+    session_file = config_module.get_settings().sessions_dir / f"{sid2}.json"
+    raw = json.loads(session_file.read_text(encoding="utf-8"))
+    raw["nodes"][0]["status"] = "running"
+    session_file.write_text(json.dumps(raw), encoding="utf-8")
+
+    recovered = test_client.get(f"/api/sessions/{sid2}").json()
+    assert recovered["nodes"][0]["id"] == n_draft["id"]
+    assert recovered["nodes"][0]["status"] == "error"
+    assert "interrupted" in (recovered["nodes"][0]["error_message"] or "").lower()

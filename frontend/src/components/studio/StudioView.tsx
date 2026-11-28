@@ -17,6 +17,15 @@ import {
 import { useStudioStore } from '../../store/useStudioStore';
 import type { AspectRatio, CostTier } from '../../types/studio';
 import { CopilotSlot } from '../copilot/CopilotSlot';
+import {
+  BlendImagesIcon,
+  ColorCorrectIcon,
+  LoadImageIcon,
+  RemoveBgIcon,
+  TextPromptIcon,
+  TransformIcon,
+} from '../icons/StudioIcons';
+import { StudioToolDrawer } from './StudioToolDrawer';
 
 const FORMAT_OPTIONS: { value: AspectRatio; title: string; subtitle: string }[] = [
   { value: '1:1', title: '1:1', subtitle: 'Post' },
@@ -47,12 +56,27 @@ export function StudioView() {
   const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
+  const activeStudioTool = useStudioStore((s) => s.activeStudioTool);
+  const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
+  const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
+  const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
 
   const [tierFilter, setTierFilter] = useState<'all' | CostTier>('all');
   const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
+  const [toolPreviewUrl, setToolPreviewUrl] = useState<string | null>(null);
+  const [showMaskOnStage, setShowMaskOnStage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const nodes = activeSession?.nodes ?? [];
+  const uploadedAssets = nodes.filter((n) => n.operation === 'upload' && n.image_url);
+  const latestPrompts = Array.from(
+    new Set(
+      nodes
+        .filter((n) => (n.operation === 'text' || n.operation === 'generate' || n.operation === 'edit' || n.operation === 'variation') && n.prompt.trim().length > 0)
+        .map((n) => n.prompt.trim())
+        .reverse(),
+    ),
+  ).slice(0, 10);
   const selectedNode =
     nodes.find((n) => n.id === activeSession?.selected_node_id) ??
     [...nodes].reverse().find((n) => n.status === 'completed') ??
@@ -165,9 +189,86 @@ export function StudioView() {
               }
               className="mt-1.5 w-full resize-none rounded-btn border border-brand-border bg-white p-3 text-sm leading-relaxed text-brand-ink placeholder:text-brand-subtle focus:border-brand-petrol focus:outline-none focus:ring-1 focus:ring-brand-petrol"
             />
+            {latestPrompts.length > 0 && (
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <TextPromptIcon size={14} className="shrink-0 text-brand-petrol" />
+                <select
+                  aria-label="Latest Prompts"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) updateComposer({ prompt: e.target.value });
+                  }}
+                  className="w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none"
+                >
+                  <option value="">Latest Prompts ({latestPrompts.length})...</option>
+                  {latestPrompts.map((p, idx) => (
+                    <option key={idx} value={p}>
+                      {p.length > 65 ? `${p.slice(0, 65)}...` : p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="mt-2">
               <CopilotSlot />
             </div>
+          </div>
+
+          {/* Reference Image Loader (Load Image Node Sync) */}
+          <div className="rounded-btn border border-brand-border bg-brand-canvas/40 p-3">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-brand-ink">
+                <LoadImageIcon size={14} className="text-brand-petrol" />
+                <span>Reference Asset</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft"
+              >
+                <LoadImageIcon size={12} className="text-brand-petrol" />
+                <span>Load Image</span>
+              </button>
+            </div>
+            {uploadedAssets.length > 0 && (
+              <div className="mt-2 flex items-center gap-1.5">
+                <select
+                  aria-label="Uploaded Reference Images"
+                  value={
+                    uploadedAssets.some((a) => a.id === composer.parentNodeId)
+                      ? composer.parentNodeId ?? ''
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const asset = uploadedAssets.find((a) => a.id === e.target.value);
+                    if (asset) prepareIterationFromNode(asset, 'variation');
+                  }}
+                  className="w-full truncate rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-medium"
+                >
+                  <option value="">Select uploaded image ({uploadedAssets.length})...</option>
+                  {uploadedAssets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      #{a.step_index} {a.prompt.replace('Uploaded reference image: ', '')}
+                    </option>
+                  ))}
+                </select>
+                {composer.parentNodeId &&
+                  uploadedAssets.some((a) => a.id === composer.parentNodeId) && (
+                    <button
+                      type="button"
+                      title="Remove uploaded image"
+                      onClick={() => {
+                        const targetId = composer.parentNodeId!;
+                        clearParentIteration();
+                        void deleteCanvasNode(targetId);
+                      }}
+                      className="rounded border border-brand-border bg-white p-1 text-brand-muted hover:text-red-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+              </div>
+            )}
           </div>
 
           {/* Model Selector with Budget Test vs Studio Tier Tabs */}
@@ -416,9 +517,24 @@ export function StudioView() {
                 <div className="flex flex-col items-center">
                   <div className="overflow-hidden rounded-card border border-brand-border bg-white p-2 shadow-md">
                     <img
-                      src={selectedNode.image_url}
+                      src={
+                        toolPreviewUrl ??
+                        (selectedNode.operation === 'remove_bg' &&
+                        showMaskOnStage &&
+                        selectedNode.mask_url
+                          ? selectedNode.mask_url
+                          : selectedNode.image_url)
+                      }
                       alt={selectedNode.prompt}
-                      className="max-h-[56vh] max-w-full rounded-[8px] object-contain"
+                      className="max-h-[54vh] max-w-full rounded-[8px] object-contain"
+                      style={{
+                        backgroundImage:
+                          selectedNode.operation === 'remove_bg' || toolPreviewUrl
+                            ? 'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)'
+                            : undefined,
+                        backgroundSize: '14px 14px',
+                        backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                      }}
                     />
                   </div>
 
@@ -432,8 +548,19 @@ export function StudioView() {
                         : ''}
                     </span>
 
+                    {selectedNode.operation === 'remove_bg' && selectedNode.mask_url ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowMaskOnStage((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-full border border-brand-petrol bg-brand-mintSoft px-3 py-1 font-bold text-brand-petrol hover:bg-brand-mint"
+                      >
+                        <RemoveBgIcon size={13} />
+                        <span>{showMaskOnStage ? 'Show Cutout' : 'Show Alpha Mask'}</span>
+                      </button>
+                    ) : null}
+
                     <a
-                      href={selectedNode.image_url}
+                      href={toolPreviewUrl ?? selectedNode.image_url}
                       download={`${selectedNode.id}.png`}
                       className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-white px-3 py-1 font-semibold hover:bg-brand-mintSoft"
                     >
@@ -527,6 +654,66 @@ export function StudioView() {
                   <Upload className="h-3.5 w-3.5 text-brand-petrol" />
                   <span>Upload Reference</span>
                 </button>
+
+                {/* Post-Processing & Compositing Tools (0.00 EUR) */}
+                <div className="mx-1 h-6 w-px bg-brand-border hidden sm:block" />
+
+                <button
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => void runRemoveBackground(selectedNode.id)}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:opacity-50"
+                >
+                  <RemoveBgIcon size={15} className="text-brand-petrol" />
+                  <span>Remove Bg</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStudioTool(
+                      activeStudioTool === 'color_correct' ? 'none' : 'color_correct',
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition ${
+                    activeStudioTool === 'color_correct'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
+                >
+                  <ColorCorrectIcon size={15} className="text-brand-petrol" />
+                  <span>Color Correct</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStudioTool(activeStudioTool === 'transform' ? 'none' : 'transform')
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition ${
+                    activeStudioTool === 'transform'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
+                >
+                  <TransformIcon size={15} className="text-brand-petrol" />
+                  <span>Transform</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStudioTool(activeStudioTool === 'blend' ? 'none' : 'blend')
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition ${
+                    activeStudioTool === 'blend'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
+                >
+                  <BlendImagesIcon size={15} className="text-brand-petrol" />
+                  <span>Blend Images</span>
+                </button>
               </div>
             ) : null}
           </>
@@ -575,8 +762,16 @@ export function StudioView() {
         )}
       </main>
 
-      {/* RIGHT SIDEBAR: Session Generation History */}
-      <aside className="flex w-[300px] shrink-0 flex-col border-l border-brand-border bg-white">
+      {/* RIGHT SIDEBAR: Active Tool Drawer & Session Generation History */}
+      <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
+        {selectedNode && selectedNode.image_url ? (
+          <StudioToolDrawer
+            selectedNode={selectedNode}
+            onPreviewChange={setToolPreviewUrl}
+            onTriggerUpload={() => fileInputRef.current?.click()}
+          />
+        ) : null}
+
         <div className="flex items-center justify-between border-b border-brand-border px-4 py-3.5">
           <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
           <button
@@ -642,13 +837,17 @@ export function StudioView() {
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-xs font-bold text-brand-ink">
                           #{node.step_index}{' '}
-                          {node.operation === 'edit'
-                            ? 'Scene Edit'
-                            : node.operation === 'variation'
-                              ? 'Variation'
-                              : node.operation === 'upload'
-                                ? 'Reference'
-                                : 'Base Draft'}
+                          {({
+                            edit: 'Scene Edit',
+                            variation: 'Variation',
+                            upload: 'Load Image',
+                            text: 'Text Prompt',
+                            color_correct: 'Color Correct',
+                            transform: 'Transform',
+                            remove_bg: 'Remove Bg',
+                            blend: 'Blend Images',
+                            generate: 'Base Draft',
+                          } as Record<string, string>)[node.operation] ?? 'Base Draft'}
                         </span>
                         {node.image_url ? (
                           <button

@@ -1,11 +1,12 @@
 import type {
   AdvancedParametersInput,
   AspectRatio,
+  BudgetSummary,
   GenerationResponse,
   KeyStatusResponse,
   ModelDescriptor,
+  NodeOperation,
   NodePosition,
-  OperationMode,
   SessionGraph,
   SessionSummary,
   UnifiedGenerationRequest,
@@ -47,6 +48,33 @@ function buildHeaders(includeJson = true, explicitKey?: string): HeadersInit {
   return headers;
 }
 
+const DEFAULT_TIMEOUT_MS = 10_000;
+const GENERATION_TIMEOUT_MS = 180_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'Backend request timed out. Check that the backend server on port 8000 is running and responsive.',
+      );
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function handleResponse<T>(resp: Response): Promise<T> {
   if (!resp.ok) {
     let detail = `Request failed (${resp.status})`;
@@ -65,37 +93,48 @@ async function handleResponse<T>(resp: Response): Promise<T> {
 
 export const studioApi = {
   getConfig: async (): Promise<KeyStatusResponse> => {
-    const resp = await fetch(`${API_BASE}/api/config`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/config`, {
       headers: buildHeaders(false),
     });
     return handleResponse<KeyStatusResponse>(resp);
   },
 
-  verifyKey: async (apiKey: string): Promise<KeyStatusResponse> => {
-    const resp = await fetch(`${API_BASE}/api/settings/verify-key`, {
-      method: 'POST',
-      headers: buildHeaders(true, apiKey),
-      body: JSON.stringify({ api_key: apiKey || null }),
+  getBudget: async (): Promise<BudgetSummary> => {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/budget`, {
+      headers: buildHeaders(false),
     });
+    return handleResponse<BudgetSummary>(resp);
+  },
+
+  verifyKey: async (apiKey: string): Promise<KeyStatusResponse> => {
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/settings/verify-key`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true, apiKey),
+        body: JSON.stringify({ api_key: apiKey || null }),
+      },
+      30_000,
+    );
     return handleResponse<KeyStatusResponse>(resp);
   },
 
   listModels: async (): Promise<ModelDescriptor[]> => {
-    const resp = await fetch(`${API_BASE}/api/models`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/models`, {
       headers: buildHeaders(false),
     });
     return handleResponse<ModelDescriptor[]>(resp);
   },
 
   listSessions: async (): Promise<SessionSummary[]> => {
-    const resp = await fetch(`${API_BASE}/api/sessions`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions`, {
       headers: buildHeaders(false),
     });
     return handleResponse<SessionSummary[]>(resp);
   },
 
   createSession: async (name: string): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions`, {
       method: 'POST',
       headers: buildHeaders(true),
       body: JSON.stringify({ name }),
@@ -104,7 +143,7 @@ export const studioApi = {
   },
 
   getSession: async (sessionId: string): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}`, {
       headers: buildHeaders(false),
     });
     return handleResponse<SessionGraph>(resp);
@@ -130,12 +169,17 @@ export const studioApi = {
     sessionId: string,
     payload: {
       parent_node_id?: string | null;
-      model_id: string;
-      operation: OperationMode;
-      prompt: string;
-      aspect_ratio: AspectRatio;
+      source_handle?: string | null;
+      target_handle?: string | null;
+      model_id?: string;
+      operation: NodeOperation;
+      prompt?: string;
+      aspect_ratio?: AspectRatio;
       source_image_url?: string | null;
+      mask_url?: string | null;
       parameters?: AdvancedParametersInput;
+      tool_params?: Record<string, unknown>;
+      baked_image_data_url?: string | null;
       position?: NodePosition | null;
     },
   ): Promise<GenerationResponse> => {
@@ -152,10 +196,14 @@ export const studioApi = {
     nodeId: string,
     payload: {
       model_id?: string;
-      operation?: OperationMode;
+      operation?: NodeOperation;
       prompt?: string;
       aspect_ratio?: AspectRatio;
+      source_image_url?: string | null;
+      mask_url?: string | null;
       parameters?: AdvancedParametersInput;
+      tool_params?: Record<string, unknown>;
+      baked_image_data_url?: string | null;
       position?: NodePosition;
     },
   ): Promise<GenerationResponse> => {
@@ -175,26 +223,104 @@ export const studioApi = {
     return handleResponse<SessionGraph>(resp);
   },
 
+  connectEdge: async (
+    sessionId: string,
+    payload: {
+      source: string;
+      target: string;
+      source_handle?: string | null;
+      target_handle?: string | null;
+      operation?: string;
+    },
+  ): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/edges`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  disconnectEdge: async (sessionId: string, edgeId: string): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/edges/${edgeId}`, {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  removeBackground: async (
+    sessionId: string,
+    sourceNodeId: string,
+    nodeId?: string | null,
+    position?: NodePosition | null,
+  ): Promise<GenerationResponse> => {
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/tools/remove-background`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          session_id: sessionId,
+          source_node_id: sourceNodeId,
+          node_id: nodeId ?? null,
+          position: position ?? null,
+        }),
+      },
+      GENERATION_TIMEOUT_MS,
+    );
+    return handleResponse<GenerationResponse>(resp);
+  },
+
+  bakeImage: async (
+    sessionId: string,
+    nodeId: string,
+    imageDataUrl: string,
+  ): Promise<GenerationResponse> => {
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/tools/bake-image`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          session_id: sessionId,
+          node_id: nodeId,
+          image_data_url: imageDataUrl,
+        }),
+      },
+      30_000,
+    );
+    return handleResponse<GenerationResponse>(resp);
+  },
+
   uploadReference: async (file: File, sessionId?: string | null): Promise<GenerationResponse> => {
     const formData = new FormData();
     formData.append('file', file);
     if (sessionId) {
       formData.append('session_id', sessionId);
     }
-    const resp = await fetch(`${API_BASE}/api/uploads`, {
-      method: 'POST',
-      headers: buildHeaders(false),
-      body: formData,
-    });
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/uploads`,
+      {
+        method: 'POST',
+        headers: buildHeaders(false),
+        body: formData,
+      },
+      30_000,
+    );
     return handleResponse<GenerationResponse>(resp);
   },
 
   generate: async (req: UnifiedGenerationRequest): Promise<GenerationResponse> => {
-    const resp = await fetch(`${API_BASE}/api/generate`, {
-      method: 'POST',
-      headers: buildHeaders(true),
-      body: JSON.stringify(req),
-    });
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/generate`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify(req),
+      },
+      GENERATION_TIMEOUT_MS,
+    );
     return handleResponse<GenerationResponse>(resp);
   },
 };

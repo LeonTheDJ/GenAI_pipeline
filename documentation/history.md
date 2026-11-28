@@ -9,4 +9,6 @@
 7. gitignore und git attributes erstellt.
 8. Eigene Skills ins Projekt gezogen.
 9. Brainstorming mit der KI zu Aufgabe, UI, Skills, Frameworks.Erstellen von wireframes.md und architecture.md basierend auf den Brainstorming-Ergebnissen.
-10. 
+10. Erster Prototyp
+11. Erstellung der nodes Color Correct, Image Blend, text, image load und remove background
+12. Shortcuts implementiert für nodes Canavas und Verbindung zu Studio Seite geschaffen. Beschränkung für Inputs: Es darf immer nur einen geben.

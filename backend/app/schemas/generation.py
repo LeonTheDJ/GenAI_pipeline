@@ -2,6 +2,18 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 from app.schemas.models import AspectRatio, CostTier, OperationMode
 
+NodeOperation = Literal[
+    "generate",
+    "edit",
+    "variation",
+    "upload",
+    "text",
+    "color_correct",
+    "transform",
+    "remove_bg",
+    "blend",
+]
+
 
 class AdvancedParametersInput(BaseModel):
     seed: Optional[int] = None
@@ -32,22 +44,30 @@ class UnifiedGenerationRequest(BaseModel):
 
 class DraftNodeCreateRequest(BaseModel):
     parent_node_id: Optional[str] = None
+    source_handle: Optional[str] = None
+    target_handle: Optional[str] = None
     model_id: str = "sana"
-    operation: OperationMode = "generate"
+    operation: NodeOperation = "generate"
     prompt: str = ""
     aspect_ratio: AspectRatio = "1:1"
     source_image_url: Optional[str] = None
+    mask_url: Optional[str] = None
     parameters: AdvancedParametersInput = Field(default_factory=AdvancedParametersInput)
+    tool_params: dict[str, Any] = Field(default_factory=dict)
+    baked_image_data_url: Optional[str] = None
     position: Optional[NodePosition] = None
 
 
 class DraftNodeUpdateRequest(BaseModel):
     model_id: Optional[str] = None
-    operation: Optional[OperationMode] = None
+    operation: Optional[NodeOperation] = None
     prompt: Optional[str] = None
     aspect_ratio: Optional[AspectRatio] = None
     source_image_url: Optional[str] = None
+    mask_url: Optional[str] = None
     parameters: Optional[AdvancedParametersInput] = None
+    tool_params: Optional[dict[str, Any]] = None
+    baked_image_data_url: Optional[str] = None
     position: Optional[NodePosition] = None
 
 
@@ -57,7 +77,7 @@ class GenerationNode(BaseModel):
     parent_node_id: Optional[str] = None
     step_index: int
     label: str
-    operation: Literal["generate", "edit", "variation", "upload"]
+    operation: NodeOperation
     status: Literal["draft", "running", "completed", "error"]
     model_id: str
     model_name: str
@@ -70,11 +90,13 @@ class GenerationNode(BaseModel):
     aspect_ratio_note: Optional[str] = None
     source_image_url: Optional[str] = None
     image_url: Optional[str] = None
+    mask_url: Optional[str] = None
     remote_image_url: Optional[str] = None
     width: Optional[int] = None
     height: Optional[int] = None
     seed: Optional[int] = None
     parameters: AdvancedParametersInput = Field(default_factory=AdvancedParametersInput)
+    tool_params: dict[str, Any] = Field(default_factory=dict)
     normalized_fal_arguments: dict[str, Any] = Field(default_factory=dict)
     duration_ms: Optional[int] = None
     created_at: str
@@ -86,7 +108,30 @@ class LineageEdge(BaseModel):
     id: str
     source: str
     target: str
+    source_handle: Optional[str] = None
+    target_handle: Optional[str] = None
     operation: str
+
+
+class EdgeConnectRequest(BaseModel):
+    source: str
+    target: str
+    source_handle: Optional[str] = None
+    target_handle: Optional[str] = None
+    operation: str = "wire"
+
+
+class RemoveBgRequest(BaseModel):
+    session_id: str
+    source_node_id: str
+    node_id: Optional[str] = None
+    position: Optional[NodePosition] = None
+
+
+class BakeImageRequest(BaseModel):
+    session_id: str
+    node_id: str
+    image_data_url: str
 
 
 class SessionGraph(BaseModel):

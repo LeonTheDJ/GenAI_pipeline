@@ -1,8 +1,38 @@
 export type CostTier = 'budget' | 'studio';
 export type OperationMode = 'generate' | 'edit' | 'variation';
-export type NodeOperation = OperationMode | 'upload';
+export type NodeOperation =
+  | OperationMode
+  | 'upload'
+  | 'text'
+  | 'color_correct'
+  | 'transform'
+  | 'remove_bg'
+  | 'blend';
 export type AspectRatio = '1:1' | '4:5' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ViewMode = 'studio' | 'canvas';
+export type StudioToolPanel = 'none' | 'remove_bg' | 'color_correct' | 'transform' | 'blend';
+
+export interface ColorCorrectParams {
+  hue: number;        // -180 to 180
+  saturation: number; // 0 to 200 (%)
+  brightness: number; // 0 to 200 (%)
+  contrast: number;   // 0 to 200 (%)
+}
+
+export interface TransformParams {
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  flipH: boolean;
+  flipV: boolean;
+  fitMode: 'contain' | 'cover' | 'custom';
+}
+
+export interface BlendParams {
+  blendMode: 'normal' | 'multiply' | 'screen' | 'overlay';
+  opacity: number; // 0 to 100 (%)
+}
 
 export interface ParameterOption {
   value: string;
@@ -78,11 +108,13 @@ export interface GenerationNode {
   aspect_ratio_note?: string | null;
   source_image_url?: string | null;
   image_url?: string | null;
+  mask_url?: string | null;
   remote_image_url?: string | null;
   width?: number | null;
   height?: number | null;
   seed?: number | null;
   parameters: AdvancedParametersInput;
+  tool_params: Record<string, unknown>;
   normalized_fal_arguments: Record<string, unknown>;
   duration_ms?: number | null;
   created_at: string;
@@ -94,6 +126,8 @@ export interface LineageEdge {
   id: string;
   source: string;
   target: string;
+  source_handle?: string | null;
+  target_handle?: string | null;
   operation: string;
 }
 
@@ -140,4 +174,35 @@ export interface UnifiedGenerationRequest {
 export interface GenerationResponse {
   node: GenerationNode;
   session: SessionGraph;
+}
+
+
+export interface CostLedgerEntry {
+  timestamp: string;
+  session_id: string;
+  node_id: string;
+  model_id: string;
+  model_name: string;
+  cost_tier: string;
+  estimated_cost_eur: number;
+  duration_ms?: number | null;
+  aspect_ratio?: string | null;
+}
+
+export interface BudgetSummary {
+  budget_cap_eur: number;
+  total_spend_eur: number;
+  remaining_budget_eur: number;
+  total_generations: number;
+  by_model: Record<
+    string,
+    {
+      name: string;
+      count: number;
+      total_cost_eur: number;
+      cost_tier: string;
+    }
+  >;
+  by_tier: Record<string, number>;
+  recent_entries: CostLedgerEntry[];
 }

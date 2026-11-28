@@ -50,10 +50,12 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
           : 'border-brand-border hover:border-brand-petrol/60'
       }`}
     >
-      {/* Target Handle (Left) */}
+      {/* Single Target Input Handle (Left) */}
       <Handle
         type="target"
         position={Position.Left}
+        id="input"
+        title="Single Input (Image or Text Prompt — replaces existing wire on drop)"
         className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
       />
 

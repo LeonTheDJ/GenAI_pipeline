@@ -1,8 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
   type Connection,
+  type Edge,
+  type EdgeChange,
   type FinalConnectionState,
   MiniMap,
   type NodeChange,
@@ -15,13 +17,37 @@ import { LayoutGrid, Maximize2, Minus, Plus } from 'lucide-react';
 import { studioApi } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
+  BlendImagesIcon,
+  ColorCorrectIcon,
+  LoadImageIcon,
+  RemoveBgIcon,
+  TextPromptIcon,
+  TransformIcon,
+} from '../icons/StudioIcons';
+import {
   GenerationCardNode,
   type GenerationCardFlowNode,
 } from './GenerationCardNode';
+import {
+  ModularToolNode,
+  type ModularToolFlowNode,
+} from './ModularToolNode';
+
+type CanvasFlowNode = GenerationCardFlowNode | ModularToolFlowNode;
+
+const MODULAR_OPS = new Set([
+  'upload',
+  'text',
+  'color_correct',
+  'transform',
+  'remove_bg',
+  'blend',
+]);
 
 // Module-scope nodeTypes per skills/react-flow-canvas/SKILL.md so inputs never lose focus
 const nodeTypes = {
   generationCard: GenerationCardNode,
+  modularTool: ModularToolNode,
 };
 
 function NodeCanvasInner() {
@@ -32,73 +58,172 @@ function NodeCanvasInner() {
   const persistNodePositions = useStudioStore((s) => s.persistNodePositions);
   const autoLayoutCanvas = useStudioStore((s) => s.autoLayoutCanvas);
   const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
+  const addModularNode = useStudioStore((s) => s.addModularNode);
+  const connectCanvasEdge = useStudioStore((s) => s.connectCanvasEdge);
+  const disconnectCanvasEdge = useStudioStore((s) => s.disconnectCanvasEdge);
+  const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
+  const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
 
+  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(new Set());
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(new Set());
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { zoomIn, zoomOut, fitView, screenToFlowPosition } = useReactFlow();
 
-  const flowNodes: GenerationCardFlowNode[] = useMemo(() => {
-    if (!activeSession) return [];
-    return activeSession.nodes.map((n, index) => ({
-      id: n.id,
-      type: 'generationCard',
-      position: n.position ?? { x: 80 + index * 420, y: 100 },
-      data: {
-        record: n,
-        isSelected: activeSession.selected_node_id === n.id,
-      },
-    }));
-  }, [activeSession]);
+  // Keep selectedNodeIds aligned when activeSession.selected_node_id changes from Studio View
+  useEffect(() => {
+    if (activeSession?.selected_node_id) {
+      setSelectedNodeIds(new Set([activeSession.selected_node_id]));
+    }
+  }, [activeSession?.selected_node_id]);
 
-  const flowEdges = useMemo(() => {
+  const flowNodes: CanvasFlowNode[] = useMemo(() => {
     if (!activeSession) return [];
+    return activeSession.nodes.map((n, index) => {
+      const isModular = MODULAR_OPS.has(n.operation);
+      const isNodeSelected =
+        selectedNodeIds.has(n.id) || activeSession.selected_node_id === n.id;
+      return {
+        id: n.id,
+        type: isModular ? 'modularTool' : 'generationCard',
+        position: n.position ?? { x: 80 + index * 420, y: 100 },
+        selected: isNodeSelected,
+        data: {
+          record: n,
+          isSelected: isNodeSelected,
+        },
+      } as CanvasFlowNode;
+    });
+  }, [activeSession, selectedNodeIds]);
+
+  const flowEdges: Edge[] = useMemo(() => {
+    if (!activeSession) return [];
+    const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
+
     return activeSession.edges.map((e) => {
+      const targetNode = nodeMap.get(e.target);
+      const isBlend = targetNode?.operation === 'blend';
+      let normalizedTargetHandle = 'input';
+      if (isBlend) {
+        if (e.target_handle === 'image_2' || e.target_handle === 'layer_image') {
+          normalizedTargetHandle = 'image_2';
+        } else {
+          normalizedTargetHandle = 'image_1';
+        }
+      }
+
+      const isEdgeSelected = selectedEdgeIds.has(e.id);
       const isSelectedTarget = activeSession.selected_node_id === e.target;
+
       return {
         id: e.id,
         source: e.source,
         target: e.target,
-        animated: false,
+        sourceHandle: e.source_handle ?? undefined,
+        targetHandle: normalizedTargetHandle,
+        selected: isEdgeSelected,
+        selectable: true,
+        focusable: true,
+        interactionWidth: 24,
+        animated: isEdgeSelected,
         style: {
-          stroke: isSelectedTarget ? '#01605B' : '#191919',
-          strokeWidth: isSelectedTarget ? 2.5 : 1.75,
+          stroke: isEdgeSelected ? '#01605B' : isSelectedTarget ? '#01605B' : '#191919',
+          strokeWidth: isEdgeSelected ? 3.5 : isSelectedTarget ? 2.5 : 1.75,
         },
       };
     });
-  }, [activeSession]);
+  }, [activeSession, selectedEdgeIds]);
 
   const handleNodesChange = useCallback(
-    (changes: NodeChange<GenerationCardFlowNode>[]) => {
+    (changes: NodeChange<CanvasFlowNode>[]) => {
       const finishedDragPositions: Record<string, { x: number; y: number }> = {};
+      let selectionChanged = false;
+      const nextSelected = new Set(selectedNodeIds);
+
       for (const change of changes) {
         if (change.type === 'position' && change.position) {
           updateNodePositionLocal(change.id, change.position);
           if (!change.dragging) {
             finishedDragPositions[change.id] = change.position;
           }
+        } else if (change.type === 'select') {
+          selectionChanged = true;
+          if (change.selected) {
+            nextSelected.add(change.id);
+          } else {
+            nextSelected.delete(change.id);
+          }
         }
       }
+
+      if (selectionChanged) {
+        setSelectedNodeIds(nextSelected);
+      }
+
       if (Object.keys(finishedDragPositions).length > 0) {
         void persistNodePositions(finishedDragPositions);
       }
     },
-    [updateNodePositionLocal, persistNodePositions],
+    [selectedNodeIds, updateNodePositionLocal, persistNodePositions],
+  );
+
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      let selectionChanged = false;
+      const nextSelected = new Set(selectedEdgeIds);
+
+      for (const change of changes) {
+        if (change.type === 'select') {
+          selectionChanged = true;
+          if (change.selected) {
+            nextSelected.add(change.id);
+            // Clear node selection so pressing Delete only deletes the selected wire!
+            setSelectedNodeIds(new Set());
+            selectNode(null);
+          } else {
+            nextSelected.delete(change.id);
+          }
+        }
+      }
+
+      if (selectionChanged) {
+        setSelectedEdgeIds(nextSelected);
+      }
+    },
+    [selectedEdgeIds, selectNode],
   );
 
   const handleConnect = useCallback(
     (connection: Connection) => {
       if (!activeSession || !connection.source || !connection.target) return;
       if (connection.source === connection.target) return;
-      const sourceNode = activeSession.nodes.find((n) => n.id === connection.source);
-      void studioApi
-        .createDraftNode(activeSession.id, {
-          parent_node_id: connection.source,
-          model_id: 'fast-lightning-img2img',
-          operation: 'variation',
-          prompt: sourceNode?.prompt ?? '',
-          aspect_ratio: '4:5',
-        })
-        .then(() => selectSession(activeSession.id));
+      void connectCanvasEdge(
+        connection.source,
+        connection.target,
+        connection.sourceHandle,
+        connection.targetHandle,
+      );
     },
-    [activeSession, selectSession],
+    [activeSession, connectCanvasEdge],
+  );
+
+  const handleNodesDelete = useCallback(
+    (deletedNodes: CanvasFlowNode[]) => {
+      for (const n of deletedNodes) {
+        void deleteCanvasNode(n.id);
+      }
+    },
+    [deleteCanvasNode],
+  );
+
+  const handleEdgesDelete = useCallback(
+    (edges: Edge[]) => {
+      for (const e of edges) {
+        void disconnectCanvasEdge(e.id);
+      }
+      setSelectedEdgeIds(new Set());
+    },
+    [disconnectCanvasEdge],
   );
 
   const handleConnectEnd = useCallback(
@@ -115,10 +240,11 @@ function NodeCanvasInner() {
         void studioApi
           .createDraftNode(activeSession.id, {
             parent_node_id: parentId,
+            target_handle: 'input',
             model_id: parentRecord?.image_url ? 'fast-lightning-img2img' : 'flux-schnell',
             operation: parentRecord?.image_url ? 'variation' : 'generate',
             prompt:
-              parentRecord && parentRecord.operation !== 'upload' ? parentRecord.prompt : '',
+              parentRecord && !MODULAR_OPS.has(parentRecord.operation) ? parentRecord.prompt : '',
             aspect_ratio: '4:5',
             position: { x: Math.round(dropPos.x), y: Math.round(dropPos.y - 80) },
           })
@@ -138,14 +264,126 @@ function NodeCanvasInner() {
 
   return (
     <div className="relative flex-1 h-full w-full min-h-0 bg-brand-canvas">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void uploadReferenceFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Top-Right Modular Node Palette */}
+      <div className="absolute top-3 right-3 z-10 flex flex-wrap items-center gap-1.5 rounded-card border border-brand-border bg-white/95 p-1.5 shadow-sm backdrop-blur">
+        <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+          Add Node:
+        </span>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Load Image Node"
+        >
+          <LoadImageIcon size={14} className="text-brand-petrol" />
+          <span>Load Image</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void addModularNode('text')}
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Text Prompt Node"
+        >
+          <TextPromptIcon size={14} className="text-brand-petrol" />
+          <span>Text</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('remove_bg', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'input',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Remove Background Node (Local RemBG)"
+        >
+          <RemoveBgIcon size={14} className="text-brand-petrol" />
+          <span>Remove Bg</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('color_correct', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'input',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Color Correct Node"
+        >
+          <ColorCorrectIcon size={14} className="text-brand-petrol" />
+          <span>Color</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('transform', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'input',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Transform Node"
+        >
+          <TransformIcon size={14} className="text-brand-petrol" />
+          <span>Transform</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('blend', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'image_1',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Blend Images Node"
+        >
+          <BlendImagesIcon size={14} className="text-brand-petrol" />
+          <span>Blend</span>
+        </button>
+      </div>
+
       <ReactFlow
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
+        onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
+        onNodesDelete={handleNodesDelete}
+        onEdgesDelete={handleEdgesDelete}
         onConnectEnd={handleConnectEnd}
-        onNodeClick={(_, node) => selectNode(node.id)}
+        onNodeClick={(_, node) => {
+          setSelectedEdgeIds(new Set());
+          setSelectedNodeIds(new Set([node.id]));
+          selectNode(node.id);
+        }}
+        onEdgeClick={(_, edge) => {
+          setSelectedNodeIds(new Set());
+          selectNode(null);
+          setSelectedEdgeIds(new Set([edge.id]));
+        }}
+        onPaneClick={() => {
+          setSelectedEdgeIds(new Set());
+          setSelectedNodeIds(new Set());
+        }}
+        deleteKeyCode={['Backspace', 'Delete']}
+        edgesFocusable
+        nodesFocusable
         fitView
         fitViewOptions={{ padding: 0.22 }}
         minZoom={0.25}

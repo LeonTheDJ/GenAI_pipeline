@@ -140,3 +140,74 @@ Toggling **Node Canvas** reveals the **exact same session graph** on an interact
 |                           [Reset to .env Default]  [Save Settings] |
 +--------------------------------------------------------------------+
 ```
+
+
+---
+
+## 4. Studio Wireframe: Modular Node Tools & Icon Specification
+
+This section specifies the implementation of the new modular node capabilities directly inside the Guided Studio View, detailing the exact layout, interactive drawers, and bespoke tool icons.
+
+### 4.1 Visual Wireframe Mockup
+![Studio View Modular Tools Wireframe](assets/wireframe_studio_modular_tools.jpg)
+
+### 4.1 Tool Icon Design Matrix
+
+All icons follow the editorial aesthetic: sharp 2px strokes, minimalist geometric paths, `#01605B` petrol accents on active states, and `#191919` neutral state on `#FFFFFF` surfaces. Implemented in [frontend/src/components/icons/StudioIcons.tsx](file:///d:/Projects/GenAI_pipeline/frontend/src/components/icons/StudioIcons.tsx).
+
+| Tool / Node | Icon Glyph / Concept | UI Role in Studio View | UI Role in Canvas View |
+| :--- | :--- | :--- | :--- |
+| **1. Load Image** | `LoadImageIcon` (Framed landscape + upload plus) | `[🖼️ Upload Reference]` button in left sidebar with active thumbnail selector & remove `[x]`. | Standalone source node with image output handle (RGBA or R-channel Mask). |
+| **2. Text Prompt** | `TextPromptIcon` (Capital T + quotation / prompt tag) | `[T▾ Latest Prompts]` dropdown beneath the prompt text area. | Reusable text node connected to `prompt` or `negative_prompt`. |
+| **3. Remove Background** | `RemoveBgIcon` (Scissors / cutout silhouette + dotted boundary) | `[✂️ Remove Bg]` quick-action button in the post-processing bar below hero stage. | Salient cutout node producing `cutout_image` (RGBA) and `mask` (Grayscale). |
+| **4. Color Correct** | `ColorCorrectIcon` (Split contrast circle + adjustment sliders) | `[🎨 Color Correct]` opens real-time grading drawer with Hue, Saturation, Brightness sliders. | Real-time WebGL/Canvas shader grading node with optional mask input. |
+| **5. Transform** | `TransformIcon` (Bounding box anchor corners + translation arrows) | `[📐 Transform]` gizmo/sliders for scaling, rotating, and positioning layer images. | Matrix transformation node adjusting position, scale, and fit mode. |
+| **6. Blend Images** | `BlendImagesIcon` (Overlapping circular layers with blend intersection) | `[🥞 Blend Images]` opens multi-layer compositor panel with blend modes and opacity. | Compositing node taking base image, layer image, and optional mask. |
+
+---
+
+### 4.2 Studio View Wireframe with Integrated Tools
+
+```text
++------------------------------------------------------------------------------------------------------------------------+
+| [#01605B Petrol Bar]  GENAI CREATIVE STUDIO                                                 [● API Ready]  [⚙ Settings] |
++------------------------------------------------------------------------------------------------------------------------+
+| [#FFFFFF Sub-Nav]     Studio View (━━)     Node Canvas                         Session: Summer Campaign (Saved)         |
++-----------------------------+----------------------------------------------+-------------------------------------------+
+| 1. PROMPT & REFERENCE       | 2. HERO STAGE & TOOL ACTIONS                 | 3. ACTIVE TOOL DRAWER / GRADING           |
+|                             |                                              |                                           |
+| PROMPT                      | Active Selection: Generation #4 (FLUX.1)     | [🎨 COLOR CORRECT & GRADING]         [✕]  |
+| +-------------------------+ |                                              | Live Client-Side Shader (0€ API Spend)    |
+| | Fresh cold-pressed      | |         +--------------------------+         |                                           |
+| | orange juice bottle on  | |         |                          |         | Hue Rotation:  [-180° ======●====== +180°]|
+| | wooden table with mint  | |         |                          |         | Saturation:    [  0%  ======●======  200%]|
+| +-------------------------+ |         |       HERO PREVIEW       |         | Brightness:    [  0%  ======●======  200%]|
+| [💬 Latest Prompts ▾]     | |         |        1024 x 1024       |         | Contrast:      [  0%  ======●======  200%]|
+|                             |         |                          |         |                                           |
+| REFERENCE ASSET             |         |                          |         | ----------------------------------------- |
+| +-------------------------+ |         +--------------------------+         | [🥞 BLEND & COMPOSITE TOOL]               |
+| | [Thumb] bottle_ref.png  | |                                              |                                           |
+| | Active Source       [✕] | | ------------------------------------------   | Base Image:   [#4 Base Generation ▾]      |
+| +-------------------------+ | POST-PROCESSING & COMPOSITING TOOLBAR        | Layer Image:  [bottle_ref.png (Load) ▾]   |
+| [🖼️ + Upload Image]        | +-----------+ +-----------+ +--------------+ |                                           |
+|                             | | [✂️ Remove| | [🎨 Color | | [📐 Transform | | [📐 Transform Layer Asset]                |
+| MODEL SELECTOR              | |    Bg]    | |   Correct] | |   & Scale]   | | Scale: 1.25x  | Pos X: 0px | Pos Y: 15px  |
+| [● FLUX.1 Schnell ] (~0.003€) | +-----------+ +-----------+ +--------------+ |                                           |
+| [○ Recraft V3     ] (~0.04€)| +-------------------+ +--------------------+ | Blend Mode:   [ Multiply          ▾]      |
+| [○ FLUX Kontext   ] (~0.04€)| | [🥞 Blend Images] | | [✨ Refine Scene]   | | Opacity:      [  0%  ========●===  100%]|
+|                             | +-------------------+ +--------------------+ | Mask Input:   [Cutout Alpha Matte ▾]      |
+| FORMAT & ASPECT RATIO       |                                              |                                           |
+| [1:1 Post]  [■ 4:5 Feed]    | Quick Info:                                  | [ Apply & Commit Node to Canvas DAG ]     |
+| [9:16 Story] [16:9 Web]     | Remove Bg uses local rembg (0.00€ spend).    |                                           |
+|                             | Color Grading & Blends update at 60fps.      | ----------------------------------------- |
+| [■ → Generate Image ]       |                                              | SESSION HISTORY                           |
+|                             |                                              | [#1 Draft] [#2 Edit] [#3 Cutout] [#4 Now] |
++-----------------------------+----------------------------------------------+-------------------------------------------+
+```
+
+### 4.3 Interactive Behavior & UX Transitions
+1. **Latest Prompts (`TextPromptIcon`):** Clicking the dropdown lists previously executed prompts and prompt templates. Selecting one replaces or appends to the text area and relinks to the upstream `Text Node` in the session DAG.
+2. **Reference Image Loader (`LoadImageIcon`):** Allows immediate drag-and-drop or file browsing. Displays a thumbnail with resolution info and a clear button. When active, it automatically feeds into `img2img` or the Blend tool.
+3. **Remove Background (`RemoveBgIcon`):** Clicking this action button calls the local FastAPI `rembg` service (0.00€ API spend). A split-second progress spinner appears, followed by an instant preview toggle between the cutout subject (with transparent checkerboard) and the black-and-white alpha matte. A child `Remove Background Node` is immediately spawned on the canvas DAG.
+4. **Color Correct Drawer (`ColorCorrectIcon`):** Opening this tool slides out the right drawer with instantaneous hardware-accelerated sliders (Hue, Saturation, Brightness, Contrast). Modifications render at 60fps in the center hero stage without waiting for any network roundtrip.
+5. **Transform & Blend Drawer (`TransformIcon` & `BlendImagesIcon`):** Enables multi-layer compositing. Marketers select a base image and an overlay layer (e.g. from `Load Image` or a previous cutout), adjust scale/position gizmos, choose a blend mode (`Normal`, `Multiply`, `Screen`, `Overlay`), and select whether to guide the blend using a mask.

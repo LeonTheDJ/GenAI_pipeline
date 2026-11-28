@@ -29,14 +29,25 @@ export function App() {
             <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
             <span>{errorBanner}</span>
           </div>
-          <button
-            type="button"
-            onClick={clearError}
-            aria-label="Dismiss error"
-            className="rounded p-1 hover:bg-red-100"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {!initialized ? (
+              <button
+                type="button"
+                onClick={() => void initialize()}
+                className="rounded border border-red-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-800 hover:bg-red-100"
+              >
+                Retry
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={clearError}
+              aria-label="Dismiss error"
+              className="rounded p-1 hover:bg-red-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       ) : null}
 

@@ -24,6 +24,8 @@ ALLOWED_UPLOAD_MIMES = {
     "image/webp": ".webp",
 }
 
+ACTIVE_RUNNING_NODES: set[str] = set()
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -97,7 +99,21 @@ class SessionStorageService:
         if not path.exists():
             return None
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return SessionGraph.model_validate(raw)
+        graph = SessionGraph.model_validate(raw)
+
+        # Auto-recover orphaned 'running' nodes left behind by server restart or crash
+        changed = False
+        for node in graph.nodes:
+            if node.status == "running" and node.id not in ACTIVE_RUNNING_NODES:
+                node.status = "error"
+                node.error_message = (
+                    "Execution was interrupted (server restart or timeout). Click Run to retry."
+                )
+                changed = True
+        if changed:
+            self.save_session(graph)
+
+        return graph
 
     def get_or_create_session(self, session_id: Optional[str]) -> SessionGraph:
         if session_id:
@@ -111,6 +127,13 @@ class SessionStorageService:
 
     def save_session(self, session: SessionGraph) -> SessionGraph:
         session.updated_at = utc_now_iso()
+        # Redact oversized base64 data URIs from normalized_fal_arguments to keep session JSON lightweight
+        for node in session.nodes:
+            if node.normalized_fal_arguments:
+                for k, v in list(node.normalized_fal_arguments.items()):
+                    if isinstance(v, str) and len(v) > 256 and v.startswith("data:image/"):
+                        node.normalized_fal_arguments[k] = "[inline-base64-image]"
+
         path = self._session_path(session.id)
         path.write_text(
             session.model_dump_json(indent=2),
@@ -171,18 +194,75 @@ class SessionStorageService:
         parent_node_id: Optional[str],
         target_node_id: str,
         operation: str,
+        source_handle: Optional[str] = None,
+        target_handle: Optional[str] = None,
     ) -> None:
-        session.edges = [e for e in session.edges if e.target != target_node_id]
+        # Only replace existing edge on the exact same target + target_handle slot
+        session.edges = [
+            e
+            for e in session.edges
+            if not (e.target == target_node_id and e.target_handle == target_handle)
+        ]
         if parent_node_id:
-            edge_id = f"edge_{parent_node_id}_{target_node_id}"
+            handle_suffix = f"_{target_handle}" if target_handle else ""
+            edge_id = f"edge_{parent_node_id}_{target_node_id}{handle_suffix}"
             session.edges.append(
                 LineageEdge(
                     id=edge_id,
                     source=parent_node_id,
                     target=target_node_id,
+                    source_handle=source_handle,
+                    target_handle=target_handle,
                     operation=operation,
                 )
             )
+
+    def save_data_url_to_asset(
+        self, data_url: str, filename_prefix: str
+    ) -> tuple[str, Optional[int], Optional[int]]:
+        if not data_url.startswith("data:image/"):
+            raise ValueError("Expected a valid image data URL.")
+        header, b64_data = data_url.split(",", 1)
+        mime = header.split(";")[0].replace("data:", "")
+        ext = ALLOWED_UPLOAD_MIMES.get(mime, ".png")
+        file_name = f"{filename_prefix}{ext}"
+        raw_bytes = base64.b64decode(b64_data)
+        target_path = get_settings().assets_dir / file_name
+        target_path.write_bytes(raw_bytes)
+        width: Optional[int] = None
+        height: Optional[int] = None
+        try:
+            from PIL import Image
+            import io
+
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                width, height = img.size
+        except Exception:
+            pass
+        return f"/assets/{file_name}", width, height
+
+    def save_raw_asset(self, raw_bytes: bytes, file_name: str) -> str:
+        target_path = get_settings().assets_dir / file_name
+        target_path.write_bytes(raw_bytes)
+        return f"/assets/{file_name}"
+
+    async def load_image_bytes(self, image_url: str) -> bytes:
+        if image_url.startswith("data:image/"):
+            _, b64_data = image_url.split(",", 1)
+            return base64.b64decode(b64_data)
+        asset_prefix = "/assets/"
+        idx = image_url.find(asset_prefix)
+        if idx != -1:
+            file_name = image_url[idx + len(asset_prefix) :].split("?")[0]
+            local_file = get_settings().assets_dir / file_name
+            if local_file.exists():
+                return local_file.read_bytes()
+        if image_url.startswith("http://") or image_url.startswith("https://"):
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+                resp = await client.get(image_url)
+                resp.raise_for_status()
+                return resp.content
+        raise ValueError(f"Could not resolve image source: {image_url}")
 
     async def mirror_remote_image(self, remote_url: str, node_id: str) -> str:
         settings = get_settings()

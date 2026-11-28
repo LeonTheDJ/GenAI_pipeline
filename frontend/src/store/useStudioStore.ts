@@ -3,15 +3,23 @@ import { getStoredCustomKey, setStoredCustomKey, studioApi } from '../api/client
 import type {
   AdvancedParametersInput,
   AspectRatio,
+  BudgetSummary,
   GenerationNode,
   KeyStatusResponse,
   ModelDescriptor,
+  NodeOperation,
   NodePosition,
   OperationMode,
   SessionGraph,
   SessionSummary,
+  StudioToolPanel,
   ViewMode,
 } from '../types/studio';
+import {
+  DEFAULT_BLEND,
+  DEFAULT_COLOR_CORRECT,
+  DEFAULT_TRANSFORM,
+} from '../utils/imageProcessing';
 import { computeDagrePositions } from '../utils/layoutGraph';
 
 interface ComposerState {
@@ -31,7 +39,9 @@ interface StudioStore {
   errorBanner: string | null;
 
   viewMode: ViewMode;
+  activeStudioTool: StudioToolPanel;
   keyStatus: KeyStatusResponse | null;
+  budget: BudgetSummary | null;
   customApiKey: string;
   isApiKeyModalOpen: boolean;
   isCompareModalOpen: boolean;
@@ -44,8 +54,10 @@ interface StudioStore {
 
   initialize: () => Promise<void>;
   refreshKeyStatus: () => Promise<void>;
+  refreshBudget: () => Promise<void>;
   saveCustomApiKey: (key: string) => Promise<void>;
   setViewMode: (mode: ViewMode) => void;
+  setActiveStudioTool: (tool: StudioToolPanel) => void;
   setApiKeyModalOpen: (open: boolean) => void;
   setCompareModalOpen: (open: boolean) => void;
   toggleCompareNode: (nodeId: string) => void;
@@ -65,11 +77,41 @@ interface StudioStore {
   submitStudioGeneration: () => Promise<void>;
   uploadReferenceFile: (file: File) => Promise<void>;
 
-  // Node Canvas actions
+  // Node Canvas & Modular Tool actions
   addCanvasDraftNode: (parentNodeId?: string | null, presetMode?: OperationMode) => Promise<void>;
+  addModularNode: (
+    operation: Extract<NodeOperation, 'text' | 'color_correct' | 'transform' | 'remove_bg' | 'blend'>,
+    opts?: {
+      parentNodeId?: string | null;
+      sourceHandle?: string | null;
+      targetHandle?: string | null;
+      prompt?: string;
+      toolParams?: Record<string, unknown>;
+      bakedImageDataUrl?: string | null;
+      position?: NodePosition | null;
+    },
+  ) => Promise<GenerationNode | null>;
+  connectCanvasEdge: (
+    sourceId: string,
+    targetId: string,
+    sourceHandle?: string | null,
+    targetHandle?: string | null,
+  ) => Promise<void>;
+  disconnectCanvasEdge: (edgeId: string) => Promise<void>;
+  runRemoveBackground: (sourceNodeId: string, existingNodeId?: string | null) => Promise<GenerationNode | null>;
+  updateToolNodeParams: (
+    nodeId: string,
+    toolParams: Record<string, unknown>,
+    bakedImageDataUrl?: string | null,
+  ) => Promise<void>;
   updateLocalNodeData: (
     nodeId: string,
-    patch: Partial<Pick<GenerationNode, 'prompt' | 'model_id' | 'operation' | 'aspect_ratio' | 'parameters'>>,
+    patch: Partial<
+      Pick<
+        GenerationNode,
+        'prompt' | 'model_id' | 'operation' | 'aspect_ratio' | 'parameters' | 'tool_params' | 'image_url'
+      >
+    >,
   ) => void;
   persistNodePatch: (nodeId: string) => Promise<void>;
   updateNodePositionLocal: (nodeId: string, position: NodePosition) => void;
@@ -96,7 +138,9 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   errorBanner: null,
 
   viewMode: 'studio',
+  activeStudioTool: 'none',
   keyStatus: null,
+  budget: null,
   customApiKey: getStoredCustomKey(),
   isApiKeyModalOpen: false,
   isCompareModalOpen: false,
@@ -111,10 +155,11 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     if (get().loadingInit) return;
     set({ loadingInit: true, errorBanner: null });
     try {
-      const [keyStatus, models, sessions] = await Promise.all([
+      const [keyStatus, models, sessions, budget] = await Promise.all([
         studioApi.getConfig(),
         studioApi.listModels(),
         studioApi.listSessions(),
+        studioApi.getBudget().catch(() => null),
       ]);
 
       let activeSession: SessionGraph | null = null;
@@ -132,6 +177,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         initialized: true,
         loadingInit: false,
         keyStatus,
+        budget,
         models,
         sessions,
         activeSession,
@@ -159,6 +205,11 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     }
   },
 
+  refreshBudget: async () => {
+    const budget = await studioApi.getBudget().catch(() => null);
+    if (budget) set({ budget });
+  },
+
   saveCustomApiKey: async (key: string) => {
     const trimmed = key.trim();
     setStoredCustomKey(trimmed);
@@ -168,6 +219,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   },
 
   setViewMode: (mode) => set({ viewMode: mode }),
+  setActiveStudioTool: (tool) => set({ activeStudioTool: tool }),
   setApiKeyModalOpen: (open) => set({ isApiKeyModalOpen: open }),
   setCompareModalOpen: (open) => set({ isCompareModalOpen: open }),
 
@@ -333,12 +385,16 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         aspect_ratio: composer.aspectRatio,
         parameters: composer.parameters,
       });
-      const sessions = await studioApi.listSessions();
-      set({
+      const [sessions, budget] = await Promise.all([
+        studioApi.listSessions(),
+        studioApi.getBudget().catch(() => null),
+      ]);
+      set((state) => ({
         activeSession: res.session,
         sessions,
+        budget: budget ?? state.budget,
         isGenerating: false,
-      });
+      }));
     } catch (err) {
       set({
         isGenerating: false,
@@ -357,12 +413,16 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     set({ isGenerating: true, errorBanner: null });
     try {
       const res = await studioApi.uploadReference(file, activeSession?.id);
-      const sessions = await studioApi.listSessions();
-      set({
+      const [sessions, budget] = await Promise.all([
+        studioApi.listSessions(),
+        studioApi.getBudget().catch(() => null),
+      ]);
+      set((state) => ({
         activeSession: res.session,
         sessions,
+        budget: budget ?? state.budget,
         isGenerating: false,
-      });
+      }));
     } catch (err) {
       set({
         isGenerating: false,
@@ -410,6 +470,169 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     }
   },
 
+  addModularNode: async (operation, opts = {}) => {
+    const { activeSession } = get();
+    if (!activeSession) return null;
+
+    let defaultParams: Record<string, unknown> = opts.toolParams ?? {};
+    if (operation === 'color_correct' && !opts.toolParams) {
+      defaultParams = { ...DEFAULT_COLOR_CORRECT };
+    } else if (operation === 'transform' && !opts.toolParams) {
+      defaultParams = { ...DEFAULT_TRANSFORM };
+    } else if (operation === 'blend' && !opts.toolParams) {
+      defaultParams = { ...DEFAULT_BLEND };
+    }
+
+    try {
+      const res = await studioApi.createDraftNode(activeSession.id, {
+        parent_node_id: opts.parentNodeId ?? null,
+        source_handle: opts.sourceHandle ?? null,
+        target_handle: opts.targetHandle ?? null,
+        model_id: 'local-tool',
+        operation,
+        prompt: opts.prompt ?? '',
+        aspect_ratio: '1:1',
+        tool_params: defaultParams,
+        baked_image_data_url: opts.bakedImageDataUrl ?? null,
+        position: opts.position ?? null,
+      });
+      set({ activeSession: res.session, errorBanner: null });
+      return res.node;
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not add modular node.' });
+      return null;
+    }
+  },
+
+  connectCanvasEdge: async (sourceId, targetId, sourceHandle, targetHandle) => {
+    const { activeSession } = get();
+    if (!activeSession || sourceId === targetId) return;
+
+    const targetNodeObj = activeSession.nodes.find((n) => n.id === targetId);
+    const isBlend = targetNodeObj?.operation === 'blend';
+
+    // Determine effective slot (Blend allows image_1 & image_2; all other nodes allow strictly 1 input)
+    let resolvedHandle: string = 'input';
+    if (isBlend) {
+      if (targetHandle === 'image_1' || targetHandle === 'image_2') {
+        resolvedHandle = targetHandle;
+      } else {
+        const existingSlots = new Set(
+          activeSession.edges.filter((e) => e.target === targetId).map((e) => e.target_handle),
+        );
+        resolvedHandle = existingSlots.has('image_1') ? 'image_2' : 'image_1';
+      }
+    }
+
+    // Optimistic wire replacement so existing connection disconnects instantaneously on drop
+    const filteredEdges = isBlend
+      ? activeSession.edges.filter(
+          (e) => !(e.target === targetId && e.target_handle === resolvedHandle),
+        )
+      : activeSession.edges.filter((e) => e.target !== targetId);
+
+    const optimisticEdge = {
+      id: `edge_${sourceId}_${targetId}_${resolvedHandle}`,
+      source: sourceId,
+      target: targetId,
+      source_handle: sourceHandle ?? null,
+      target_handle: resolvedHandle,
+      operation: resolvedHandle,
+    };
+
+    set({
+      activeSession: {
+        ...activeSession,
+        edges: [...filteredEdges, optimisticEdge],
+      },
+    });
+
+    try {
+      const updated = await studioApi.connectEdge(activeSession.id, {
+        source: sourceId,
+        target: targetId,
+        source_handle: sourceHandle ?? null,
+        target_handle: resolvedHandle,
+        operation: resolvedHandle,
+      });
+      // Bidirectional sync: if a Text Node connects to a Generation Node's input, sync its prompt
+      const sourceNode = updated.nodes.find((n) => n.id === sourceId);
+      const targetNode = updated.nodes.find((n) => n.id === targetId);
+      if (sourceNode?.operation === 'text' && targetNode) {
+        set({ activeSession: updated });
+        get().updateLocalNodeData(targetId, { prompt: sourceNode.prompt });
+        await get().persistNodePatch(targetId);
+      } else {
+        set({ activeSession: updated });
+      }
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not connect nodes.' });
+    }
+  },
+
+  disconnectCanvasEdge: async (edgeId) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    // Optimistic edge removal for instant Delete/Backspace feedback
+    set({
+      activeSession: {
+        ...activeSession,
+        edges: activeSession.edges.filter((e) => e.id !== edgeId),
+      },
+    });
+    try {
+      const updated = await studioApi.disconnectEdge(activeSession.id, edgeId);
+      set({ activeSession: updated });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not remove connection.' });
+    }
+  },
+
+  runRemoveBackground: async (sourceNodeId, existingNodeId = null) => {
+    const { activeSession, generatingNodeIds } = get();
+    if (!activeSession) return null;
+    set({
+      errorBanner: null,
+      isGenerating: true,
+      generatingNodeIds: existingNodeId ? [...generatingNodeIds, existingNodeId] : generatingNodeIds,
+    });
+    try {
+      const res = await studioApi.removeBackground(activeSession.id, sourceNodeId, existingNodeId);
+      set((state) => ({
+        activeSession: res.session,
+        generatingNodeIds: existingNodeId
+          ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
+          : state.generatingNodeIds,
+        isGenerating: false,
+      }));
+      return res.node;
+    } catch (err) {
+      set((state) => ({
+        generatingNodeIds: existingNodeId
+          ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
+          : state.generatingNodeIds,
+        isGenerating: false,
+        errorBanner: err instanceof Error ? err.message : 'Background removal failed.',
+      }));
+      return null;
+    }
+  },
+
+  updateToolNodeParams: async (nodeId, toolParams, bakedImageDataUrl = null) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    get().updateLocalNodeData(nodeId, { tool_params: toolParams });
+    try {
+      const res = await studioApi.updateNode(activeSession.id, nodeId, {
+        tool_params: toolParams,
+        baked_image_data_url: bakedImageDataUrl,
+      });
+      set({ activeSession: res.session });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not save tool parameters.' });
+    }
+  },
+
   updateLocalNodeData: (nodeId, patch) =>
     set((state) => {
       if (!state.activeSession) return state;
@@ -450,10 +673,11 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       await studioApi.updateNode(activeSession.id, nodeId, {
         model_id: node.model_id,
-        operation: node.operation as OperationMode,
+        operation: node.operation,
         prompt: node.prompt,
         aspect_ratio: (node.aspect_ratio as AspectRatio) || '1:1',
         parameters: node.parameters,
+        tool_params: node.tool_params,
       });
     } catch {
       // Non-blocking background sync
@@ -533,10 +757,14 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         parameters: node.parameters,
         position: node.position ?? null,
       });
-      const sessions = await studioApi.listSessions();
+      const [sessions, budget] = await Promise.all([
+        studioApi.listSessions(),
+        studioApi.getBudget().catch(() => null),
+      ]);
       set((state) => ({
         activeSession: res.session,
         sessions,
+        budget: budget ?? state.budget,
         generatingNodeIds: state.generatingNodeIds.filter((id) => id !== nodeId),
         isGenerating: state.generatingNodeIds.filter((id) => id !== nodeId).length > 0,
       }));
@@ -554,12 +782,26 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   deleteCanvasNode: async (nodeId) => {
     const { activeSession } = get();
     if (!activeSession) return;
+    // Optimistic node + connected edges removal for instant Delete/Backspace feedback
+    const remainingNodes = activeSession.nodes.filter((n) => n.id !== nodeId);
+    const remainingEdges = activeSession.edges.filter(
+      (e) => e.source !== nodeId && e.target !== nodeId,
+    );
+    set((state) => ({
+      activeSession: {
+        ...activeSession,
+        nodes: remainingNodes,
+        edges: remainingEdges,
+        selected_node_id:
+          activeSession.selected_node_id === nodeId
+            ? remainingNodes[remainingNodes.length - 1]?.id ?? null
+            : activeSession.selected_node_id,
+      },
+      compareNodeIds: state.compareNodeIds.filter((id) => id !== nodeId),
+    }));
     try {
       const updated = await studioApi.deleteNode(activeSession.id, nodeId);
-      set((state) => ({
-        activeSession: updated,
-        compareNodeIds: state.compareNodeIds.filter((id) => id !== nodeId),
-      }));
+      set({ activeSession: updated });
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not delete node.' });
     }
