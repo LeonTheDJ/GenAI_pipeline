@@ -1,0 +1,696 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Code2,
+  Columns2,
+  Download,
+  GitBranch,
+  ImagePlus,
+  Loader2,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { useStudioStore } from '../../store/useStudioStore';
+import type { AspectRatio, CostTier } from '../../types/studio';
+import { CopilotSlot } from '../copilot/CopilotSlot';
+
+const FORMAT_OPTIONS: { value: AspectRatio; title: string; subtitle: string }[] = [
+  { value: '1:1', title: '1:1', subtitle: 'Post' },
+  { value: '4:5', title: '4:5', subtitle: 'Feed' },
+  { value: '9:16', title: '9:16', subtitle: 'Story' },
+  { value: '16:9', title: '16:9', subtitle: 'Banner' },
+];
+
+const STARTER_BRIEFS = [
+  'Fresh organic strawberries splashing into creamy yogurt, bright morning kitchen light, commercial food photography',
+  'Minimalist glass sparkling water bottle on wet slate stone with fresh mint leaves and crisp sunlight shadows',
+  'Bold modern seasonal harvest poster with clean headline "FRESH HARVEST", editorial flat illustration style',
+];
+
+export function StudioView() {
+  const models = useStudioStore((s) => s.models);
+  const activeSession = useStudioStore((s) => s.activeSession);
+  const composer = useStudioStore((s) => s.composer);
+  const isGenerating = useStudioStore((s) => s.isGenerating);
+  const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
+
+  const updateComposer = useStudioStore((s) => s.updateComposer);
+  const submitStudioGeneration = useStudioStore((s) => s.submitStudioGeneration);
+  const selectNode = useStudioStore((s) => s.selectNode);
+  const setViewMode = useStudioStore((s) => s.setViewMode);
+  const prepareIterationFromNode = useStudioStore((s) => s.prepareIterationFromNode);
+  const clearParentIteration = useStudioStore((s) => s.clearParentIteration);
+  const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
+  const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+  const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
+
+  const [tierFilter, setTierFilter] = useState<'all' | CostTier>('all');
+  const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const nodes = activeSession?.nodes ?? [];
+  const selectedNode =
+    nodes.find((n) => n.id === activeSession?.selected_node_id) ??
+    [...nodes].reverse().find((n) => n.status === 'completed') ??
+    nodes[nodes.length - 1] ??
+    null;
+
+  const parentNode = composer.parentNodeId
+    ? nodes.find((n) => n.id === composer.parentNodeId) ?? null
+    : null;
+
+  const activeModel = models.find((m) => m.id === composer.modelId) ?? models[0];
+  const stageParentNode = selectedNode?.parent_node_id
+    ? nodes.find((n) => n.id === selectedNode.parent_node_id) ?? null
+    : null;
+
+  const visibleModels = models.filter((m) =>
+    tierFilter === 'all' ? true : m.cost_tier === tierFilter,
+  );
+
+  const mappedFallbackRatio = activeModel?.aspect_ratio_fallbacks?.[composer.aspectRatio];
+
+  const styleParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'style_preset');
+  const strengthParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'strength');
+
+  const promptLabel =
+    composer.operation === 'edit'
+      ? 'Edit Instruction'
+      : composer.operation === 'variation'
+        ? 'Variation Prompt'
+        : 'Prompt';
+
+  const ctaLabel =
+    composer.operation === 'edit'
+      ? 'Apply Scene Edit'
+      : composer.operation === 'variation'
+        ? 'Generate Variation'
+        : 'Generate Image';
+
+  return (
+    <div className="flex flex-1 min-h-0 overflow-hidden">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void uploadReferenceFile(file);
+          e.target.value = '';
+        }}
+      />
+
+      {/* LEFT SIDEBAR: Guided Prompt, Model & Format Composer */}
+      <aside className="flex w-[350px] shrink-0 flex-col border-r border-brand-border bg-white">
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {/* Parent Iteration Context Banner (#CBFCE9 mint) */}
+          {parentNode ? (
+            <div className="rounded-btn border border-brand-petrol bg-brand-mint px-3.5 py-2.5 text-xs text-brand-ink">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-brand-petrol">
+                  Iterating on Step #{parentNode.step_index} ({composer.operation.toUpperCase()})
+                </span>
+                <button
+                  type="button"
+                  onClick={clearParentIteration}
+                  aria-label="Detach parent image"
+                  className="rounded p-0.5 text-brand-ink/70 hover:bg-black/10 hover:text-brand-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="mt-2 flex items-center gap-2.5">
+                {parentNode.image_url ? (
+                  <img
+                    src={parentNode.image_url}
+                    alt={parentNode.label}
+                    className="h-10 w-10 rounded object-cover border border-brand-petrol/30 bg-white"
+                  />
+                ) : null}
+                <p className="line-clamp-2 text-[11px] text-brand-ink/85">
+                  {parentNode.prompt || parentNode.label}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Prompt Composer */}
+          <div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="studio-prompt-input" className="text-sm font-bold text-brand-ink">
+                {promptLabel}
+              </label>
+              <span className="text-[11px] text-brand-subtle">Ctrl + Enter</span>
+            </div>
+            <textarea
+              id="studio-prompt-input"
+              rows={4}
+              value={composer.prompt}
+              onChange={(e) => updateComposer({ prompt: e.target.value })}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  void submitStudioGeneration();
+                }
+              }}
+              placeholder={
+                composer.operation === 'edit'
+                  ? 'e.g., Change the background to dark slate marble and add warm golden rim light...'
+                  : 'Describe your campaign scene, subject, lighting, and mood...'
+              }
+              className="mt-1.5 w-full resize-none rounded-btn border border-brand-border bg-white p-3 text-sm leading-relaxed text-brand-ink placeholder:text-brand-subtle focus:border-brand-petrol focus:outline-none focus:ring-1 focus:ring-brand-petrol"
+            />
+            <div className="mt-2">
+              <CopilotSlot />
+            </div>
+          </div>
+
+          {/* Model Selector with Budget Test vs Studio Tier Tabs */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-brand-ink">Model</span>
+              <div className="inline-flex rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[11px] font-semibold">
+                {(
+                  [
+                    { id: 'all', label: 'All (8)' },
+                    { id: 'budget', label: 'Budget Test' },
+                    { id: 'studio', label: 'Studio Pro' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTierFilter(tab.id)}
+                    className={`rounded-[6px] px-2 py-0.5 transition ${
+                      tierFilter === tab.id
+                        ? 'bg-white text-brand-petrol shadow-sm font-bold'
+                        : 'text-brand-muted hover:text-brand-ink'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-2 space-y-2">
+              {visibleModels.map((model) => {
+                const isSelected = composer.modelId === model.id;
+                const needsSourceButMissing =
+                  model.requires_source_image &&
+                  !composer.parentNodeId &&
+                  !selectedNode?.image_url;
+
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    disabled={needsSourceButMissing}
+                    onClick={() => updateComposer({ modelId: model.id })}
+                    className={`w-full rounded-btn border p-3 text-left transition ${
+                      isSelected
+                        ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                        : 'border-brand-border bg-white hover:border-brand-petrol/50'
+                    } ${needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-brand-ink">{model.name}</div>
+                        <div className="text-xs text-brand-muted">
+                          {model.tagline} • <span className="text-brand-subtle">{model.provider}</span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                          model.cost_tier === 'budget'
+                            ? 'bg-brand-mint text-brand-petrol'
+                            : 'bg-brand-canvas text-brand-muted'
+                        }`}
+                      >
+                        {model.cost_label}
+                      </span>
+                    </div>
+                    {needsSourceButMissing ? (
+                      <p className="mt-1 text-[11px] text-amber-700">
+                        Generate or upload a base image first to use image-to-image editing.
+                      </p>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Contextual Model Parameter (Style Preset or Transformation Strength) */}
+          {styleParamSpec ? (
+            <div>
+              <label
+                htmlFor="studio-style-preset"
+                className="block text-xs font-bold uppercase tracking-wide text-brand-muted"
+              >
+                {styleParamSpec.label}
+              </label>
+              <select
+                id="studio-style-preset"
+                value={composer.parameters.style_preset ?? String(styleParamSpec.default ?? '')}
+                onChange={(e) =>
+                  updateComposer({
+                    parameters: { ...composer.parameters, style_preset: e.target.value },
+                  })
+                }
+                className="mt-1 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm text-brand-ink focus:border-brand-petrol focus:outline-none"
+              >
+                {styleParamSpec.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {strengthParamSpec ? (
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="studio-strength-slider" className="font-bold text-brand-ink">
+                  {strengthParamSpec.label}
+                </label>
+                <span className="font-bold text-brand-petrol">
+                  {(composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)).toFixed(
+                    2,
+                  )}
+                </span>
+              </div>
+              <input
+                id="studio-strength-slider"
+                type="range"
+                min={strengthParamSpec.min_val ?? 0.1}
+                max={strengthParamSpec.max_val ?? 0.95}
+                step={strengthParamSpec.step ?? 0.05}
+                value={composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)}
+                onChange={(e) =>
+                  updateComposer({
+                    parameters: { ...composer.parameters, strength: parseFloat(e.target.value) },
+                  })
+                }
+                className="mt-1.5 w-full"
+              />
+              <p className="text-[11px] text-brand-subtle">{strengthParamSpec.description}</p>
+            </div>
+          ) : null}
+
+          {/* Format / Aspect Ratio Selector */}
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-brand-ink">Format</span>
+              {mappedFallbackRatio ? (
+                <span className="text-[11px] font-medium text-brand-petrol">
+                  Auto-maps to {mappedFallbackRatio}
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {FORMAT_OPTIONS.map((fmt) => {
+                const active = composer.aspectRatio === fmt.value;
+                return (
+                  <button
+                    key={fmt.value}
+                    type="button"
+                    onClick={() => updateComposer({ aspectRatio: fmt.value })}
+                    className={`flex flex-col items-center rounded-btn border py-2 text-xs transition ${
+                      active
+                        ? 'border-brand-petrol bg-brand-petrol font-bold text-white shadow-sm'
+                        : 'border-brand-border bg-white font-semibold text-brand-ink hover:border-brand-petrol'
+                    }`}
+                  >
+                    <span>{fmt.title}</span>
+                    <span className={`text-[11px] ${active ? 'text-white/85' : 'text-brand-muted'}`}>
+                      {fmt.subtitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Sticky Primary Action Footer */}
+        <div className="border-t border-brand-border bg-white p-4">
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => void submitStudioGeneration()}
+            className="flex w-full items-center justify-center gap-2 rounded-btn bg-brand-cta px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-ctaHover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isGenerating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Generating on fal.ai...</span>
+              </>
+            ) : (
+              <>
+                <ArrowRight className="h-4 w-4" />
+                <span>{ctaLabel}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* CENTER HERO STAGE & ITERATIVE TOOLBAR */}
+      <main className="flex flex-1 min-w-0 flex-col justify-between overflow-y-auto bg-brand-canvas p-6">
+        {selectedNode ? (
+          <>
+            {/* Top Lineage Breadcrumb */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="rounded bg-white px-2.5 py-1 font-bold text-brand-ink shadow-sm border border-brand-border">
+                  {selectedNode.label}
+                </span>
+                {stageParentNode ? (
+                  <button
+                    type="button"
+                    onClick={() => selectNode(stageParentNode.id)}
+                    className="inline-flex items-center gap-1 rounded bg-brand-mintSoft px-2.5 py-1 font-semibold text-brand-petrol border border-brand-petrol/25 hover:bg-brand-mint"
+                  >
+                    <span>↳ Derived from Step #{stageParentNode.step_index}</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('canvas')}
+                className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
+              >
+                <GitBranch className="h-3.5 w-3.5 text-brand-petrol" />
+                <span>Inspect Lineage & Advanced Params in Node Canvas</span>
+              </button>
+            </div>
+
+            {/* Main Visual Inspection Stage */}
+            <div className="my-4 flex flex-1 flex-col items-center justify-center">
+              {selectedNode.status === 'running' ? (
+                <div className="flex h-96 w-full max-w-lg flex-col items-center justify-center rounded-card border border-brand-border bg-white p-8 text-center shadow-sm">
+                  <Loader2 className="h-9 w-9 animate-spin text-brand-petrol" />
+                  <p className="mt-3 text-sm font-bold text-brand-ink">
+                    Rendering with {selectedNode.model_name}...
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-xs text-brand-muted">
+                    {selectedNode.prompt}
+                  </p>
+                </div>
+              ) : selectedNode.status === 'error' ? (
+                <div className="w-full max-w-lg rounded-card border border-red-200 bg-white p-6 text-center shadow-sm">
+                  <p className="text-sm font-bold text-red-700">Generation Failed</p>
+                  <p className="mt-1.5 text-xs text-brand-muted">
+                    {selectedNode.error_message || 'Check your API key or model parameters.'}
+                  </p>
+                </div>
+              ) : selectedNode.image_url ? (
+                <div className="flex flex-col items-center">
+                  <div className="overflow-hidden rounded-card border border-brand-border bg-white p-2 shadow-md">
+                    <img
+                      src={selectedNode.image_url}
+                      alt={selectedNode.prompt}
+                      className="max-h-[56vh] max-w-full rounded-[8px] object-contain"
+                    />
+                  </div>
+
+                  {/* Metadata + Normalized API Payload Inspector */}
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-brand-ink">
+                    <span className="rounded-full border border-brand-border bg-white px-3 py-1 font-semibold">
+                      {selectedNode.model_name} • {selectedNode.effective_aspect_ratio}
+                      {selectedNode.seed ? ` • Seed ${selectedNode.seed}` : ''}
+                      {selectedNode.duration_ms
+                        ? ` • ${(selectedNode.duration_ms / 1000).toFixed(1)}s`
+                        : ''}
+                    </span>
+
+                    <a
+                      href={selectedNode.image_url}
+                      download={`${selectedNode.id}.png`}
+                      className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-white px-3 py-1 font-semibold hover:bg-brand-mintSoft"
+                    >
+                      <Download className="h-3.5 w-3.5 text-brand-petrol" />
+                      <span>Download</span>
+                    </a>
+
+                    {Object.keys(selectedNode.normalized_fal_arguments || {}).length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowNormalizedPayload((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-white px-3 py-1 font-semibold hover:bg-brand-mintSoft"
+                      >
+                        <Code2 className="h-3.5 w-3.5 text-brand-petrol" />
+                        <span>{showNormalizedPayload ? 'Hide API Payload' : 'API Payload'}</span>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {selectedNode.aspect_ratio_note ? (
+                    <p className="mt-1.5 text-[11px] text-brand-muted">
+                      {selectedNode.aspect_ratio_note}
+                    </p>
+                  ) : null}
+
+                  {showNormalizedPayload ? (
+                    <pre className="mt-3 max-w-xl overflow-x-auto rounded-btn border border-brand-border bg-white p-3 text-[11px] text-brand-ink shadow-sm">
+                      {JSON.stringify(selectedNode.normalized_fal_arguments, null, 2)}
+                    </pre>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="rounded-card border border-brand-border bg-white p-8 text-center shadow-sm">
+                  <p className="text-sm font-bold text-brand-ink">{selectedNode.label} (Draft)</p>
+                  <p className="mt-1 text-xs text-brand-muted">
+                    Switch to Node Canvas to run this draft node, or generate from the left panel.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Iterative Workflow Action Bar */}
+            {selectedNode.image_url ? (
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => prepareIterationFromNode(selectedNode, 'edit')}
+                  className="inline-flex items-center gap-2 rounded-btn bg-brand-cta px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-ctaHover"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                  <span>Refine Scene (Kontext)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => prepareIterationFromNode(selectedNode, 'variation')}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-petrol bg-brand-mintSoft px-3.5 py-2.5 text-xs font-bold text-brand-petrol transition hover:bg-brand-mint"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Budget Img2Img Variation (~0.0015€)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => prepareIterationFromNode(selectedNode, 'restyle')}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol"
+                >
+                  <Wand2 className="h-3.5 w-3.5 text-brand-petrol" />
+                  <span>Restyle with Another Model</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!compareNodeIds.includes(selectedNode.id)) {
+                      toggleCompareNode(selectedNode.id);
+                    }
+                    setCompareModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol"
+                >
+                  <Columns2 className="h-3.5 w-3.5 text-brand-petrol" />
+                  <span>Compare Side-by-Side</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol"
+                >
+                  <Upload className="h-3.5 w-3.5 text-brand-petrol" />
+                  <span>Upload Reference</span>
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          /* Empty Session Onboarding Stage */
+          <div className="m-auto max-w-xl rounded-card border border-brand-border bg-white p-8 shadow-sm">
+            <div className="inline-flex items-center gap-1.5 rounded bg-brand-mint px-2.5 py-1 text-xs font-bold text-brand-petrol">
+              <Sparkles className="h-3.5 w-3.5" />
+              Creative Marketing Workflow
+            </div>
+            <h2 className="mt-3 text-xl font-bold text-brand-ink">
+              Start Your Visual Campaign Concept
+            </h2>
+            <p className="mt-1.5 text-sm text-brand-muted">
+              Enter a prompt on the left, try one of the starter campaign briefs below, or upload a
+              product reference photo to iterate across multiple AI models.
+            </p>
+
+            <div className="mt-5 space-y-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
+                Quick-Start Campaign Prompts:
+              </span>
+              {STARTER_BRIEFS.map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => updateComposer({ prompt: sample })}
+                  className="block w-full rounded-btn border border-brand-border bg-brand-canvas/60 p-3 text-left text-xs text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft"
+                >
+                  “{sample}”
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-5 flex items-center gap-3 border-t border-brand-border pt-4">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-btn border border-brand-border bg-white px-4 py-2 text-xs font-bold text-brand-ink hover:bg-brand-canvas"
+              >
+                <ImagePlus className="h-4 w-4 text-brand-petrol" />
+                <span>Upload Reference Photo Instead</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* RIGHT SIDEBAR: Session Generation History */}
+      <aside className="flex w-[300px] shrink-0 flex-col border-l border-brand-border bg-white">
+        <div className="flex items-center justify-between border-b border-brand-border px-4 py-3.5">
+          <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="Upload a local reference image"
+            className="inline-flex items-center gap-1 rounded-btn border border-brand-border px-2 py-1 text-[11px] font-bold text-brand-ink hover:bg-brand-canvas"
+          >
+            <Upload className="h-3 w-3 text-brand-petrol" />
+            <span>Upload</span>
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+          {nodes.length === 0 ? (
+            <p className="py-10 text-center text-xs text-brand-subtle">
+              Generated images, prompts, and models will be tracked here automatically.
+            </p>
+          ) : (
+            nodes.map((node) => {
+              const isCurrent = selectedNode?.id === node.id;
+              const isCompared = compareNodeIds.includes(node.id);
+              const parent = node.parent_node_id
+                ? nodes.find((p) => p.id === node.parent_node_id)
+                : null;
+
+              return (
+                <div
+                  key={node.id}
+                  onClick={() => selectNode(node.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      selectNode(node.id);
+                    }
+                  }}
+                  className={`cursor-pointer rounded-card border p-2.5 transition ${
+                    isCurrent
+                      ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white hover:border-brand-petrol/50'
+                  }`}
+                >
+                  <div className="flex gap-2.5">
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-brand-border bg-brand-canvas">
+                      {node.image_url ? (
+                        <img
+                          src={node.image_url}
+                          alt={node.label}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : node.status === 'running' ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-brand-petrol" />
+                      ) : (
+                        <span className="text-[10px] font-bold text-brand-subtle uppercase">
+                          {node.status}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-xs font-bold text-brand-ink">
+                          #{node.step_index}{' '}
+                          {node.operation === 'edit'
+                            ? 'Scene Edit'
+                            : node.operation === 'variation'
+                              ? 'Variation'
+                              : node.operation === 'upload'
+                                ? 'Reference'
+                                : 'Base Draft'}
+                        </span>
+                        {node.image_url ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCompareNode(node.id);
+                            }}
+                            title="Select for side-by-side comparison"
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${
+                              isCompared
+                                ? 'border-brand-petrol bg-brand-petrol text-white'
+                                : 'border-brand-border bg-white text-transparent hover:border-brand-petrol'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-brand-muted">
+                        {node.prompt || 'Draft node (no prompt yet)'}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <span className="rounded bg-brand-mint px-1.5 py-0.5 text-[10px] font-bold text-brand-petrol">
+                          {node.model_name}
+                        </span>
+                        {parent ? (
+                          <span className="text-[10px] font-medium text-brand-subtle">
+                            ↳ #{parent.step_index}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

@@ -1,0 +1,200 @@
+import type {
+  AdvancedParametersInput,
+  AspectRatio,
+  GenerationResponse,
+  KeyStatusResponse,
+  ModelDescriptor,
+  NodePosition,
+  OperationMode,
+  SessionGraph,
+  SessionSummary,
+  UnifiedGenerationRequest,
+} from '../types/studio';
+
+const API_BASE = '';
+export const CUSTOM_KEY_STORAGE_KEY = 'genai_studio_custom_fal_key';
+
+export function getStoredCustomKey(): string {
+  try {
+    return sessionStorage.getItem(CUSTOM_KEY_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredCustomKey(key: string): void {
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      sessionStorage.setItem(CUSTOM_KEY_STORAGE_KEY, trimmed);
+    } else {
+      sessionStorage.removeItem(CUSTOM_KEY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildHeaders(includeJson = true, explicitKey?: string): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const activeKey = (explicitKey !== undefined ? explicitKey : getStoredCustomKey()).trim();
+  if (activeKey) {
+    headers['X-Fal-Key'] = activeKey;
+  }
+  return headers;
+}
+
+async function handleResponse<T>(resp: Response): Promise<T> {
+  if (!resp.ok) {
+    let detail = `Request failed (${resp.status})`;
+    try {
+      const body = (await resp.json()) as { detail?: string };
+      if (body?.detail) {
+        detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+      }
+    } catch {
+      // fallback to status text
+    }
+    throw new Error(detail);
+  }
+  return (await resp.json()) as T;
+}
+
+export const studioApi = {
+  getConfig: async (): Promise<KeyStatusResponse> => {
+    const resp = await fetch(`${API_BASE}/api/config`, {
+      headers: buildHeaders(false),
+    });
+    return handleResponse<KeyStatusResponse>(resp);
+  },
+
+  verifyKey: async (apiKey: string): Promise<KeyStatusResponse> => {
+    const resp = await fetch(`${API_BASE}/api/settings/verify-key`, {
+      method: 'POST',
+      headers: buildHeaders(true, apiKey),
+      body: JSON.stringify({ api_key: apiKey || null }),
+    });
+    return handleResponse<KeyStatusResponse>(resp);
+  },
+
+  listModels: async (): Promise<ModelDescriptor[]> => {
+    const resp = await fetch(`${API_BASE}/api/models`, {
+      headers: buildHeaders(false),
+    });
+    return handleResponse<ModelDescriptor[]>(resp);
+  },
+
+  listSessions: async (): Promise<SessionSummary[]> => {
+    const resp = await fetch(`${API_BASE}/api/sessions`, {
+      headers: buildHeaders(false),
+    });
+    return handleResponse<SessionSummary[]>(resp);
+  },
+
+  createSession: async (name: string): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ name }),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  getSession: async (sessionId: string): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+      headers: buildHeaders(false),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  patchSession: async (
+    sessionId: string,
+    payload: {
+      name?: string;
+      selected_node_id?: string | null;
+      node_positions?: Record<string, NodePosition>;
+    },
+  ): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+      method: 'PATCH',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  createDraftNode: async (
+    sessionId: string,
+    payload: {
+      parent_node_id?: string | null;
+      model_id: string;
+      operation: OperationMode;
+      prompt: string;
+      aspect_ratio: AspectRatio;
+      source_image_url?: string | null;
+      parameters?: AdvancedParametersInput;
+      position?: NodePosition | null;
+    },
+  ): Promise<GenerationResponse> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<GenerationResponse>(resp);
+  },
+
+  updateNode: async (
+    sessionId: string,
+    nodeId: string,
+    payload: {
+      model_id?: string;
+      operation?: OperationMode;
+      prompt?: string;
+      aspect_ratio?: AspectRatio;
+      parameters?: AdvancedParametersInput;
+      position?: NodePosition;
+    },
+  ): Promise<GenerationResponse> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`, {
+      method: 'PATCH',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<GenerationResponse>(resp);
+  },
+
+  deleteNode: async (sessionId: string, nodeId: string): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`, {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
+  uploadReference: async (file: File, sessionId?: string | null): Promise<GenerationResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (sessionId) {
+      formData.append('session_id', sessionId);
+    }
+    const resp = await fetch(`${API_BASE}/api/uploads`, {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData,
+    });
+    return handleResponse<GenerationResponse>(resp);
+  },
+
+  generate: async (req: UnifiedGenerationRequest): Promise<GenerationResponse> => {
+    const resp = await fetch(`${API_BASE}/api/generate`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(req),
+    });
+    return handleResponse<GenerationResponse>(resp);
+  },
+};

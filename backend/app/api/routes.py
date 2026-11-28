@@ -1,0 +1,363 @@
+import time
+import uuid
+from typing import Optional
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from pydantic import BaseModel
+from app.adapters.registry import model_registry
+from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
+from app.schemas.generation import (
+    DraftNodeCreateRequest,
+    DraftNodeUpdateRequest,
+    GenerationNode,
+    GenerationResponse,
+    SessionCreateRequest,
+    SessionGraph,
+    SessionPatchRequest,
+    SessionSummary,
+    UnifiedGenerationRequest,
+)
+from app.schemas.models import ModelDescriptor
+from app.services.copilot.base import CopilotBriefRequest, CopilotServiceProtocol, PromptSuggestion
+from app.services.copilot.disabled import get_copilot_service
+from app.services.storage import session_storage, utc_now_iso
+
+
+router = APIRouter(prefix="/api")
+
+
+class KeyVerifyRequest(BaseModel):
+    api_key: Optional[str] = None
+
+
+def _operation_title(operation: str) -> str:
+    return {
+        "generate": "Base Generation",
+        "edit": "Instructional Edit",
+        "variation": "Style Variation",
+        "upload": "Reference Upload",
+    }.get(operation, "Generation")
+
+
+@router.get("/health")
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get("/config", response_model=KeyStatusResponse)
+async def get_runtime_config(
+    x_fal_key: Optional[str] = Header(default=None, alias="X-Fal-Key"),
+) -> KeyStatusResponse:
+    return inspect_key_status(x_fal_key)
+
+
+@router.post("/settings/verify-key", response_model=KeyStatusResponse)
+async def verify_api_key(
+    body: KeyVerifyRequest,
+    x_fal_key: Optional[str] = Header(default=None, alias="X-Fal-Key"),
+) -> KeyStatusResponse:
+    candidate = body.api_key if body.api_key is not None else x_fal_key
+    status_info = inspect_key_status(candidate)
+    if not status_info.configured:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No usable API key found. Enter a valid fal.ai key or configure FAL_KEY in .env.",
+        )
+    return status_info
+
+
+@router.get("/models", response_model=list[ModelDescriptor])
+async def list_models() -> list[ModelDescriptor]:
+    return model_registry.list_descriptors()
+
+
+@router.get("/sessions", response_model=list[SessionSummary])
+async def list_sessions() -> list[SessionSummary]:
+    return session_storage.list_sessions()
+
+
+@router.post("/sessions", response_model=SessionGraph, status_code=status.HTTP_201_CREATED)
+async def create_session(req: SessionCreateRequest) -> SessionGraph:
+    return session_storage.create_session(req.name)
+
+
+@router.get("/sessions/{session_id}", response_model=SessionGraph)
+async def get_session(session_id: str) -> SessionGraph:
+    session = session_storage.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return session
+
+
+@router.patch("/sessions/{session_id}", response_model=SessionGraph)
+async def patch_session(session_id: str, req: SessionPatchRequest) -> SessionGraph:
+    updated = session_storage.patch_session(session_id, req)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return updated
+
+
+@router.delete("/sessions/{session_id}")
+async def delete_session(session_id: str) -> dict[str, bool]:
+    deleted = session_storage.delete_session(session_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return {"deleted": True}
+
+
+@router.post("/sessions/{session_id}/nodes", response_model=GenerationResponse, status_code=status.HTTP_201_CREATED)
+async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> GenerationResponse:
+    session = session_storage.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+    try:
+        adapter = model_registry.get_adapter(req.model_id)
+    except (KeyError, PermissionError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    parent_node = (
+        next((n for n in session.nodes if n.id == req.parent_node_id), None)
+        if req.parent_node_id
+        else None
+    )
+    step_idx = len(session.nodes) + 1
+    node_id = f"node_{uuid.uuid4().hex[:10]}"
+    effective_ratio, ratio_note = adapter.resolve_aspect_ratio(req.aspect_ratio)
+    pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
+
+    source_preview = req.source_image_url or (parent_node.image_url if parent_node else None)
+
+    draft = GenerationNode(
+        id=node_id,
+        session_id=session.id,
+        parent_node_id=req.parent_node_id,
+        step_index=step_idx,
+        label=f"Step {step_idx} • {_operation_title(req.operation)}",
+        operation=req.operation,
+        status="draft",
+        model_id=adapter.descriptor.id,
+        model_name=adapter.descriptor.name,
+        provider=adapter.descriptor.provider,
+        cost_tier=adapter.descriptor.cost_tier,
+        estimated_cost_eur=adapter.descriptor.estimated_cost_eur,
+        prompt=req.prompt,
+        aspect_ratio=req.aspect_ratio,
+        effective_aspect_ratio=effective_ratio,
+        aspect_ratio_note=ratio_note,
+        source_image_url=source_preview,
+        parameters=req.parameters,
+        created_at=utc_now_iso(),
+        position=pos,
+    )
+    session.nodes.append(draft)
+    session_storage.ensure_edge(session, req.parent_node_id, draft.id, req.operation)
+    session.selected_node_id = draft.id
+    session_storage.save_session(session)
+    return GenerationResponse(node=draft, session=session)
+
+
+@router.patch("/sessions/{session_id}/nodes/{node_id}", response_model=GenerationResponse)
+async def update_node(
+    session_id: str, node_id: str, req: DraftNodeUpdateRequest
+) -> GenerationResponse:
+    session = session_storage.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+    node = next((n for n in session.nodes if n.id == node_id), None)
+    if not node:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
+
+    if req.model_id is not None:
+        try:
+            adapter = model_registry.get_adapter(req.model_id)
+        except (KeyError, PermissionError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        node.model_id = adapter.descriptor.id
+        node.model_name = adapter.descriptor.name
+        node.provider = adapter.descriptor.provider
+        node.cost_tier = adapter.descriptor.cost_tier
+        node.estimated_cost_eur = adapter.descriptor.estimated_cost_eur
+
+    if req.operation is not None:
+        node.operation = req.operation
+        node.label = f"Step {node.step_index} • {_operation_title(req.operation)}"
+    if req.prompt is not None:
+        node.prompt = req.prompt
+    if req.aspect_ratio is not None:
+        node.aspect_ratio = req.aspect_ratio
+        adapter = model_registry.get_adapter(node.model_id)
+        eff, note = adapter.resolve_aspect_ratio(req.aspect_ratio)
+        node.effective_aspect_ratio = eff
+        node.aspect_ratio_note = note
+    if req.source_image_url is not None:
+        node.source_image_url = req.source_image_url
+    if req.parameters is not None:
+        node.parameters = req.parameters
+    if req.position is not None:
+        node.position = req.position
+
+    session_storage.save_session(session)
+    return GenerationResponse(node=node, session=session)
+
+
+@router.delete("/sessions/{session_id}/nodes/{node_id}", response_model=SessionGraph)
+async def delete_node(session_id: str, node_id: str) -> SessionGraph:
+    session = session_storage.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+    session.nodes = [n for n in session.nodes if n.id != node_id]
+    session.edges = [
+        e for e in session.edges if e.source != node_id and e.target != node_id
+    ]
+    if session.selected_node_id == node_id:
+        session.selected_node_id = session.nodes[-1].id if session.nodes else None
+    return session_storage.save_session(session)
+
+
+@router.post("/uploads", response_model=GenerationResponse, status_code=status.HTTP_201_CREATED)
+async def upload_reference_image(
+    file: UploadFile = File(...),
+    session_id: Optional[str] = Form(default=None),
+) -> GenerationResponse:
+    raw = await file.read()
+    try:
+        node, session = session_storage.save_uploaded_reference(
+            session_id=session_id,
+            filename=file.filename or "reference.png",
+            content_type=file.content_type or "image/png",
+            raw_bytes=raw,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return GenerationResponse(node=node, session=session)
+
+
+@router.post("/generate", response_model=GenerationResponse)
+async def generate_image(
+    req: UnifiedGenerationRequest,
+    api_key: str = Depends(resolve_fal_key),
+) -> GenerationResponse:
+    try:
+        adapter = model_registry.get_adapter(req.model_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    session = session_storage.get_or_create_session(req.session_id)
+    parent_node = (
+        next((n for n in session.nodes if n.id == req.parent_node_id), None)
+        if req.parent_node_id
+        else None
+    )
+
+    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(
+        req.source_image_url, parent_node
+    )
+    display_source_url = req.source_image_url or (parent_node.image_url if parent_node else None)
+
+    try:
+        adapter.validate_request(req, resolved_source_for_fal)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    existing_node = (
+        next((n for n in session.nodes if n.id == req.node_id), None)
+        if req.node_id
+        else None
+    )
+    effective_ratio, ratio_note = adapter.resolve_aspect_ratio(req.aspect_ratio)
+
+    if existing_node:
+        target_node = existing_node
+        target_node.parent_node_id = req.parent_node_id
+        target_node.operation = req.operation
+        target_node.label = f"Step {target_node.step_index} • {_operation_title(req.operation)}"
+        target_node.model_id = adapter.descriptor.id
+        target_node.model_name = adapter.descriptor.name
+        target_node.provider = adapter.descriptor.provider
+        target_node.cost_tier = adapter.descriptor.cost_tier
+        target_node.estimated_cost_eur = adapter.descriptor.estimated_cost_eur
+        target_node.prompt = req.prompt.strip()
+        target_node.aspect_ratio = req.aspect_ratio
+        target_node.effective_aspect_ratio = effective_ratio
+        target_node.aspect_ratio_note = ratio_note
+        target_node.source_image_url = display_source_url
+        target_node.parameters = req.parameters
+        target_node.status = "running"
+        target_node.error_message = None
+        if req.position:
+            target_node.position = req.position
+    else:
+        step_idx = len(session.nodes) + 1
+        node_id = f"node_{uuid.uuid4().hex[:10]}"
+        pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
+        target_node = GenerationNode(
+            id=node_id,
+            session_id=session.id,
+            parent_node_id=req.parent_node_id,
+            step_index=step_idx,
+            label=f"Step {step_idx} • {_operation_title(req.operation)}",
+            operation=req.operation,
+            status="running",
+            model_id=adapter.descriptor.id,
+            model_name=adapter.descriptor.name,
+            provider=adapter.descriptor.provider,
+            cost_tier=adapter.descriptor.cost_tier,
+            estimated_cost_eur=adapter.descriptor.estimated_cost_eur,
+            prompt=req.prompt.strip(),
+            aspect_ratio=req.aspect_ratio,
+            effective_aspect_ratio=effective_ratio,
+            aspect_ratio_note=ratio_note,
+            source_image_url=display_source_url,
+            parameters=req.parameters,
+            created_at=utc_now_iso(),
+            position=pos,
+        )
+        session.nodes.append(target_node)
+
+    session_storage.ensure_edge(session, req.parent_node_id, target_node.id, req.operation)
+    session.selected_node_id = target_node.id
+    session_storage.save_session(session)
+
+    start_ts = time.perf_counter()
+    try:
+        output = await adapter.execute(
+            req=req,
+            api_key=api_key,
+            resolved_source_image=resolved_source_for_fal,
+        )
+        mirrored_url = await session_storage.mirror_remote_image(
+            output.remote_image_url, target_node.id
+        )
+        target_node.status = "completed"
+        target_node.remote_image_url = output.remote_image_url
+        target_node.image_url = mirrored_url
+        target_node.width = output.width
+        target_node.height = output.height
+        target_node.seed = output.seed
+        target_node.normalized_fal_arguments = output.normalized_arguments
+        target_node.effective_aspect_ratio = output.effective_aspect_ratio
+        target_node.aspect_ratio_note = output.aspect_ratio_note
+        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+        session_storage.save_session(session)
+        return GenerationResponse(node=target_node, session=session)
+    except Exception as exc:
+        target_node.status = "error"
+        target_node.error_message = str(exc)
+        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+        session_storage.save_session(session)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Model generation failed ({adapter.descriptor.name}): {exc}",
+        ) from exc
+
+
+@router.post("/copilot/enhance", response_model=list[PromptSuggestion])
+async def enhance_creative_brief(
+    req: CopilotBriefRequest,
+    copilot: CopilotServiceProtocol = Depends(get_copilot_service),
+) -> list[PromptSuggestion]:
+    return await copilot.enhance_brief(req)

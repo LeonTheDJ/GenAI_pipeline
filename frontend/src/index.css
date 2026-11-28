@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: 'Archivo Variable', 'Archivo', system-ui, -apple-system, sans-serif;
+    color: #191919;
+    background-color: #F4F6F6;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Custom subtle range input matching #01605B petrol accent */
+input[type='range'] {
+  accent-color: #01605B;
+}
+
+/* React Flow polish */
+.react-flow__edge-path {
+  stroke-width: 2px;
+}
+
+.react-flow__controls {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  border: 1px solid #DCE2E1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.react-flow__minimap {
+  border: 1px solid #DCE2E1;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}

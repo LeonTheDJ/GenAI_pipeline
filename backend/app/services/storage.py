@@ -1,0 +1,298 @@
+import base64
+import json
+import mimetypes
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+import httpx
+from app.core.config import get_settings
+from app.schemas.generation import (
+    GenerationNode,
+    LineageEdge,
+    NodePosition,
+    SessionGraph,
+    SessionPatchRequest,
+    SessionSummary,
+)
+
+
+ALLOWED_UPLOAD_MIMES = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/webp": ".webp",
+}
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class SessionStorageService:
+    def _session_path(self, session_id: str) -> Path:
+        safe_id = "".join(c for c in session_id if c.isalnum() or c in ("-", "_"))
+        return get_settings().sessions_dir / f"{safe_id}.json"
+
+    def list_sessions(self) -> list[SessionSummary]:
+        sessions_dir = get_settings().sessions_dir
+        summaries: list[SessionSummary] = []
+        for path in sessions_dir.glob("*.json"):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                graph = SessionGraph.model_validate(raw)
+                preview_url = next(
+                    (
+                        n.image_url
+                        for n in reversed(graph.nodes)
+                        if n.status == "completed" and n.image_url
+                    ),
+                    None,
+                )
+                summaries.append(
+                    SessionSummary(
+                        id=graph.id,
+                        name=graph.name,
+                        created_at=graph.created_at,
+                        updated_at=graph.updated_at,
+                        node_count=len(graph.nodes),
+                        preview_image_url=preview_url,
+                    )
+                )
+            except Exception:
+                continue
+
+        if not summaries:
+            default_session = self.create_session("Campaign Concept Workspace")
+            summaries.append(
+                SessionSummary(
+                    id=default_session.id,
+                    name=default_session.name,
+                    created_at=default_session.created_at,
+                    updated_at=default_session.updated_at,
+                    node_count=0,
+                    preview_image_url=None,
+                )
+            )
+
+        summaries.sort(key=lambda s: s.updated_at, reverse=True)
+        return summaries
+
+    def create_session(self, name: str = "New Campaign Session") -> SessionGraph:
+        now = utc_now_iso()
+        session = SessionGraph(
+            id=f"sess_{uuid.uuid4().hex[:10]}",
+            name=name.strip() or "New Campaign Session",
+            created_at=now,
+            updated_at=now,
+            nodes=[],
+            edges=[],
+            selected_node_id=None,
+        )
+        self.save_session(session)
+        return session
+
+    def get_session(self, session_id: str) -> Optional[SessionGraph]:
+        path = self._session_path(session_id)
+        if not path.exists():
+            return None
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return SessionGraph.model_validate(raw)
+
+    def get_or_create_session(self, session_id: Optional[str]) -> SessionGraph:
+        if session_id:
+            existing = self.get_session(session_id)
+            if existing:
+                return existing
+        summaries = self.list_sessions()
+        first = self.get_session(summaries[0].id)
+        assert first is not None
+        return first
+
+    def save_session(self, session: SessionGraph) -> SessionGraph:
+        session.updated_at = utc_now_iso()
+        path = self._session_path(session.id)
+        path.write_text(
+            session.model_dump_json(indent=2),
+            encoding="utf-8",
+        )
+        return session
+
+    def patch_session(
+        self, session_id: str, patch: SessionPatchRequest
+    ) -> Optional[SessionGraph]:
+        session = self.get_session(session_id)
+        if not session:
+            return None
+        if patch.name is not None:
+            session.name = patch.name.strip()
+        if patch.selected_node_id is not None:
+            session.selected_node_id = patch.selected_node_id
+        if patch.node_positions:
+            for node in session.nodes:
+                if node.id in patch.node_positions:
+                    node.position = patch.node_positions[node.id]
+        return self.save_session(session)
+
+    def delete_session(self, session_id: str) -> bool:
+        path = self._session_path(session_id)
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
+    def compute_next_position(
+        self,
+        session: SessionGraph,
+        parent_node_id: Optional[str],
+    ) -> NodePosition:
+        if parent_node_id:
+            parent = next((n for n in session.nodes if n.id == parent_node_id), None)
+            siblings = [n for n in session.nodes if n.parent_node_id == parent_node_id]
+            if parent and parent.position:
+                offset_index = len(siblings)
+                vertical_shift = (
+                    0
+                    if offset_index == 0
+                    else ((offset_index + 1) // 2)
+                    * 390
+                    * (1 if offset_index % 2 == 1 else -1)
+                )
+                return NodePosition(
+                    x=parent.position.x + 430,
+                    y=parent.position.y + vertical_shift,
+                )
+        roots = [n for n in session.nodes if not n.parent_node_id]
+        return NodePosition(x=80.0, y=80.0 + len(roots) * 420.0)
+
+    def ensure_edge(
+        self,
+        session: SessionGraph,
+        parent_node_id: Optional[str],
+        target_node_id: str,
+        operation: str,
+    ) -> None:
+        session.edges = [e for e in session.edges if e.target != target_node_id]
+        if parent_node_id:
+            edge_id = f"edge_{parent_node_id}_{target_node_id}"
+            session.edges.append(
+                LineageEdge(
+                    id=edge_id,
+                    source=parent_node_id,
+                    target=target_node_id,
+                    operation=operation,
+                )
+            )
+
+    async def mirror_remote_image(self, remote_url: str, node_id: str) -> str:
+        settings = get_settings()
+        if not settings.mirror_remote_images:
+            return remote_url
+
+        assets_dir = settings.assets_dir
+        if remote_url.startswith("data:image/"):
+            header, b64_data = remote_url.split(",", 1)
+            mime = header.split(";")[0].replace("data:", "")
+            ext = ALLOWED_UPLOAD_MIMES.get(mime, ".png")
+            file_name = f"{node_id}{ext}"
+            (assets_dir / file_name).write_bytes(base64.b64decode(b64_data))
+            return f"/assets/{file_name}"
+
+        if remote_url.startswith("/assets/") or "localhost" in remote_url or "127.0.0.1" in remote_url:
+            return remote_url
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+                resp = await client.get(remote_url)
+                resp.raise_for_status()
+                content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+                ext = ALLOWED_UPLOAD_MIMES.get(content_type) or mimetypes.guess_extension(content_type) or ".jpg"
+                file_name = f"{node_id}{ext}"
+                (assets_dir / file_name).write_bytes(resp.content)
+                return f"/assets/{file_name}"
+        except Exception:
+            return remote_url
+
+    def resolve_source_image_for_fal(
+        self,
+        explicit_source_url: Optional[str],
+        parent_node: Optional[GenerationNode],
+    ) -> Optional[str]:
+        candidate = explicit_source_url
+        if not candidate and parent_node:
+            if (
+                parent_node.remote_image_url
+                and not parent_node.remote_image_url.startswith("/assets/")
+                and "localhost" not in parent_node.remote_image_url
+                and "127.0.0.1" not in parent_node.remote_image_url
+            ):
+                return parent_node.remote_image_url
+            candidate = parent_node.image_url or parent_node.remote_image_url
+
+        if not candidate:
+            return None
+
+        # Convert local /assets/ files into inline base64 data URIs so fal.ai cloud servers can read them directly
+        asset_prefix = "/assets/"
+        idx = candidate.find(asset_prefix)
+        if idx != -1:
+            file_name = candidate[idx + len(asset_prefix) :].split("?")[0]
+            local_file = get_settings().assets_dir / file_name
+            if local_file.exists():
+                mime, _ = mimetypes.guess_type(str(local_file))
+                mime = mime or "image/png"
+                b64 = base64.b64encode(local_file.read_bytes()).decode("ascii")
+                return f"data:{mime};base64,{b64}"
+
+        return candidate
+
+    def save_uploaded_reference(
+        self,
+        session_id: Optional[str],
+        filename: str,
+        content_type: str,
+        raw_bytes: bytes,
+    ) -> tuple[GenerationNode, SessionGraph]:
+        settings = get_settings()
+        if len(raw_bytes) > settings.max_upload_bytes:
+            raise ValueError("Uploaded image exceeds maximum size of 10 MB.")
+        mime = content_type.lower().strip()
+        if mime not in ALLOWED_UPLOAD_MIMES:
+            raise ValueError("Unsupported image format. Please upload PNG, JPEG, or WEBP.")
+
+        session = self.get_or_create_session(session_id)
+        node_id = f"node_{uuid.uuid4().hex[:10]}"
+        ext = ALLOWED_UPLOAD_MIMES[mime]
+        saved_name = f"{node_id}{ext}"
+        (settings.assets_dir / saved_name).write_bytes(raw_bytes)
+        local_url = f"/assets/{saved_name}"
+
+        step_index = len(session.nodes) + 1
+        node = GenerationNode(
+            id=node_id,
+            session_id=session.id,
+            parent_node_id=None,
+            step_index=step_index,
+            label=f"Step {step_index} • Reference Upload",
+            operation="upload",
+            status="completed",
+            model_id="reference-upload",
+            model_name="Uploaded Reference",
+            provider="Local File",
+            cost_tier="budget",
+            estimated_cost_eur=0.0,
+            prompt=f"Uploaded reference image: {filename}",
+            aspect_ratio="1:1",
+            effective_aspect_ratio="1:1",
+            image_url=local_url,
+            remote_image_url=local_url,
+            created_at=utc_now_iso(),
+            position=self.compute_next_position(session, None),
+        )
+        session.nodes.append(node)
+        session.selected_node_id = node.id
+        self.save_session(session)
+        return node, session
+
+
+session_storage = SessionStorageService()

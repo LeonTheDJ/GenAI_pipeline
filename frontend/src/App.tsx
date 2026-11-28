@@ -1,0 +1,58 @@
+import { useEffect } from 'react';
+import { AlertCircle, Loader2, X } from 'lucide-react';
+import { NodeCanvasView } from './components/canvas/NodeCanvasView';
+import { ApiKeyModal } from './components/layout/ApiKeyModal';
+import { CompareModal } from './components/layout/CompareModal';
+import { HeaderBar } from './components/layout/HeaderBar';
+import { StudioView } from './components/studio/StudioView';
+import { useStudioStore } from './store/useStudioStore';
+
+export function App() {
+  const initialized = useStudioStore((s) => s.initialized);
+  const loadingInit = useStudioStore((s) => s.loadingInit);
+  const viewMode = useStudioStore((s) => s.viewMode);
+  const errorBanner = useStudioStore((s) => s.errorBanner);
+  const clearError = useStudioStore((s) => s.clearError);
+  const initialize = useStudioStore((s) => s.initialize);
+
+  useEffect(() => {
+    void initialize();
+  }, [initialize]);
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-brand-canvas text-brand-ink">
+      <HeaderBar />
+
+      {errorBanner ? (
+        <div className="flex items-center justify-between border-b border-red-200 bg-red-50 px-6 py-2.5 text-xs font-medium text-red-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+            <span>{errorBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearError}
+            aria-label="Dismiss error"
+            className="rounded p-1 hover:bg-red-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : null}
+
+      {!initialized && loadingInit ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-brand-muted">
+          <Loader2 className="h-7 w-7 animate-spin text-brand-petrol" />
+          <span className="text-sm font-semibold">Loading Creative Studio Workspace...</span>
+        </div>
+      ) : viewMode === 'studio' ? (
+        <StudioView />
+      ) : (
+        <NodeCanvasView />
+      )}
+
+      <ApiKeyModal />
+      <CompareModal />
+    </div>
+  );
+}

@@ -1,0 +1,143 @@
+export type CostTier = 'budget' | 'studio';
+export type OperationMode = 'generate' | 'edit' | 'variation';
+export type NodeOperation = OperationMode | 'upload';
+export type AspectRatio = '1:1' | '4:5' | '16:9' | '9:16' | '4:3' | '3:4';
+export type ViewMode = 'studio' | 'canvas';
+
+export interface ParameterOption {
+  value: string;
+  label: string;
+}
+
+export interface AdvancedParameterSpec {
+  key:
+    | 'seed'
+    | 'guidance_scale'
+    | 'strength'
+    | 'num_inference_steps'
+    | 'style_preset'
+    | 'negative_prompt';
+  label: string;
+  param_type: 'number' | 'slider' | 'select' | 'text';
+  min_val?: number | null;
+  max_val?: number | null;
+  step?: number | null;
+  default?: number | string | null;
+  options: ParameterOption[];
+  description: string;
+}
+
+export interface ModelDescriptor {
+  id: string;
+  name: string;
+  provider: string;
+  fal_endpoint: string;
+  tagline: string;
+  description: string;
+  cost_tier: CostTier;
+  estimated_cost_eur: number;
+  cost_label: string;
+  supported_operations: OperationMode[];
+  requires_source_image: boolean;
+  supported_aspect_ratios: AspectRatio[];
+  aspect_ratio_fallbacks: Record<string, AspectRatio>;
+  advanced_parameters: AdvancedParameterSpec[];
+  marketing_badges: string[];
+}
+
+export interface AdvancedParametersInput {
+  seed?: number | null;
+  guidance_scale?: number | null;
+  strength?: number | null;
+  num_inference_steps?: number | null;
+  style_preset?: string | null;
+  negative_prompt?: string | null;
+}
+
+export interface NodePosition {
+  x: number;
+  y: number;
+}
+
+export interface GenerationNode {
+  id: string;
+  session_id: string;
+  parent_node_id?: string | null;
+  step_index: number;
+  label: string;
+  operation: NodeOperation;
+  status: 'draft' | 'running' | 'completed' | 'error';
+  model_id: string;
+  model_name: string;
+  provider: string;
+  cost_tier: CostTier;
+  estimated_cost_eur: number;
+  prompt: string;
+  aspect_ratio: string;
+  effective_aspect_ratio: string;
+  aspect_ratio_note?: string | null;
+  source_image_url?: string | null;
+  image_url?: string | null;
+  remote_image_url?: string | null;
+  width?: number | null;
+  height?: number | null;
+  seed?: number | null;
+  parameters: AdvancedParametersInput;
+  normalized_fal_arguments: Record<string, unknown>;
+  duration_ms?: number | null;
+  created_at: string;
+  position?: NodePosition | null;
+  error_message?: string | null;
+}
+
+export interface LineageEdge {
+  id: string;
+  source: string;
+  target: string;
+  operation: string;
+}
+
+export interface SessionGraph {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  nodes: GenerationNode[];
+  edges: LineageEdge[];
+  selected_node_id?: string | null;
+}
+
+export interface SessionSummary {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  node_count: number;
+  preview_image_url?: string | null;
+}
+
+export interface KeyStatusResponse {
+  configured: boolean;
+  source: 'ui_override' | 'env' | 'missing';
+  masked_preview?: string | null;
+  copilot_enabled: boolean;
+  video_endpoints_blocked: boolean;
+}
+
+export interface UnifiedGenerationRequest {
+  session_id?: string | null;
+  node_id?: string | null;
+  parent_node_id?: string | null;
+  model_id: string;
+  operation: OperationMode;
+  prompt: string;
+  aspect_ratio: AspectRatio;
+  source_image_url?: string | null;
+  parameters?: AdvancedParametersInput;
+  position?: NodePosition | null;
+}
+
+export interface GenerationResponse {
+  node: GenerationNode;
+  session: SessionGraph;
+}

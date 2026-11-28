@@ -8,6 +8,7 @@ documentation/interactions.md
 
 # Node.js / Frontend / Fullstack
 node_modules/
+package-lock.json
 .next/
 dist/
 build/
@@ -32,6 +33,7 @@ env/
 .mypy_cache/
 
 # Local runtime data / caches
+backend/data/
 *.log
 *.sqlite
 *.sqlite3
