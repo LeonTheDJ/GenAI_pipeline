@@ -8,14 +8,20 @@ import {
   GitBranch,
   ImagePlus,
   Loader2,
+  Minus,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { AspectRatio, CostTier } from '../../types/studio';
+import {
+  formatDefaultStepDescription,
+  type AspectRatio,
+  type CostTier,
+} from '../../types/studio';
 import { CopilotSlot } from '../copilot/CopilotSlot';
 import {
   AddTextStyledIcon,
@@ -59,6 +65,8 @@ export function StudioView() {
   const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
 
   const updateComposer = useStudioStore((s) => s.updateComposer);
+  const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
+  const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const submitStudioGeneration = useStudioStore((s) => s.submitStudioGeneration);
   const selectNode = useStudioStore((s) => s.selectNode);
   const setViewMode = useStudioStore((s) => s.setViewMode);
@@ -75,6 +83,10 @@ export function StudioView() {
   const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
   const [toolPreviewUrl, setToolPreviewUrl] = useState<string | null>(null);
   const [showMaskOnStage, setShowMaskOnStage] = useState(false);
+  const [isPromptNewMode, setIsPromptNewMode] = useState(false);
+  const [stageZoom, setStageZoom] = useState(1);
+  const [stagePanX, setStagePanX] = useState(0);
+  const [stagePanY, setStagePanY] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const nodes = activeSession?.nodes ?? [];
@@ -158,6 +170,7 @@ export function StudioView() {
           <button
             type="button"
             onClick={() => {
+              setIsPromptNewMode(true);
               setActiveStudioTool('none');
               setToolPreviewUrl(null);
               clearParentIteration();
@@ -180,6 +193,28 @@ export function StudioView() {
         ) : (
           <>
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Editable Step Name & Default Type Subtitle when inspecting a selected step */}
+              {selectedNode && !isPromptNewMode ? (
+                <div className="rounded-btn border border-brand-border bg-brand-canvas/60 p-3">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+                    Step Name
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedNode.label}
+                    onChange={(e) => updateLocalNodeData(selectedNode.id, { label: e.target.value })}
+                    onBlur={() => void persistNodePatch(selectedNode.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    className="mt-1 w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink focus:border-brand-petrol focus:outline-none"
+                  />
+                  <div className="mt-1 text-[11px] font-semibold text-brand-muted">
+                    {formatDefaultStepDescription(selectedNode)}
+                  </div>
+                </div>
+              ) : null}
+
               {/* Parent Iteration Context Banner (#CBFCE9 mint) */}
               {parentNode ? (
                 <div className="rounded-btn border border-brand-petrol bg-brand-mint px-3.5 py-2.5 text-xs text-brand-ink">
@@ -534,13 +569,21 @@ export function StudioView() {
             {/* Top Lineage Breadcrumb */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
-                <span className="rounded bg-white px-2.5 py-1 font-bold text-brand-ink shadow-sm border border-brand-border">
-                  {selectedNode.label}
-                </span>
+                <div className="rounded bg-white px-2.5 py-1 shadow-sm border border-brand-border">
+                  <span className="font-bold text-brand-ink">{selectedNode.label}</span>
+                  {selectedNode.label !== formatDefaultStepDescription(selectedNode) ? (
+                    <span className="ml-2 text-[11px] font-medium text-brand-muted">
+                      ({formatDefaultStepDescription(selectedNode)})
+                    </span>
+                  ) : null}
+                </div>
                 {stageParentNode ? (
                   <button
                     type="button"
-                    onClick={() => selectNode(stageParentNode.id)}
+                    onClick={() => {
+                      setIsPromptNewMode(false);
+                      selectNode(stageParentNode.id);
+                    }}
                     className="inline-flex items-center gap-1 rounded bg-brand-mintSoft px-2.5 py-1 font-semibold text-brand-petrol border border-brand-petrol/25 hover:bg-brand-mint"
                   >
                     <span>↳ Derived from Step #{stageParentNode.step_index}</span>
@@ -579,27 +622,105 @@ export function StudioView() {
                 </div>
               ) : selectedNode.image_url ? (
                 <div className="flex flex-col items-center">
-                  <div className="overflow-hidden rounded-card border border-brand-border bg-white p-2 shadow-md">
-                    <img
-                      src={
-                        toolPreviewUrl ??
-                        (selectedNode.operation === 'remove_bg' &&
-                        showMaskOnStage &&
-                        selectedNode.mask_url
-                          ? selectedNode.mask_url
-                          : selectedNode.image_url)
-                      }
-                      alt={selectedNode.prompt}
-                      className="max-h-[54vh] max-w-full rounded-[8px] object-contain"
-                      style={{
-                        backgroundImage:
-                          selectedNode.operation === 'remove_bg' || toolPreviewUrl
-                            ? 'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)'
-                            : undefined,
-                        backgroundSize: '14px 14px',
-                        backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-                      }}
+                  {/* Zoom (+ / - / Reset) Toolbar */}
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2 py-1 text-xs shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() => setStageZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                      aria-label="Zoom out stage image"
+                      title="Zoom out"
+                      className="flex h-6 w-6 items-center justify-center rounded border border-brand-border bg-brand-canvas text-brand-ink hover:bg-brand-mintSoft"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="min-w-[46px] text-center font-mono text-[11px] font-bold text-brand-ink">
+                      {Math.round(stageZoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStageZoom((z) => Math.min(4.0, Number((z + 0.25).toFixed(2))))}
+                      aria-label="Zoom in stage image"
+                      title="Zoom in"
+                      className="flex h-6 w-6 items-center justify-center rounded border border-brand-border bg-brand-canvas text-brand-ink hover:bg-brand-mintSoft"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    {(stageZoom !== 1 || stagePanX !== 0 || stagePanY !== 0) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageZoom(1);
+                          setStagePanX(0);
+                          setStagePanY(0);
+                        }}
+                        title="Reset zoom and position"
+                        className="ml-1 inline-flex items-center gap-1 rounded border border-brand-petrol/30 bg-brand-mintSoft px-2 py-0.5 text-[10px] font-bold text-brand-petrol hover:bg-brand-mint"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Image Frame + Right (Y) Slider + Bottom (X) Slider */}
+                  <div className="flex items-stretch gap-2.5">
+                    <div className="overflow-hidden rounded-card border border-brand-border bg-white p-2 shadow-md">
+                      <img
+                        src={
+                          toolPreviewUrl ??
+                          (selectedNode.operation === 'remove_bg' &&
+                          showMaskOnStage &&
+                          selectedNode.mask_url
+                            ? selectedNode.mask_url
+                            : selectedNode.image_url)
+                        }
+                        alt={selectedNode.prompt}
+                        className="max-h-[50vh] max-w-full rounded-[8px] object-contain transition-transform duration-75"
+                        style={{
+                          transform: `translate(${stagePanX}%, ${stagePanY}%) scale(${stageZoom})`,
+                          transformOrigin: 'center center',
+                          backgroundImage:
+                            selectedNode.operation === 'remove_bg' || toolPreviewUrl
+                              ? 'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)'
+                              : undefined,
+                          backgroundSize: '14px 14px',
+                          backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                        }}
+                      />
+                    </div>
+
+                    {/* Right Vertical (Y) Movement Slider */}
+                    <div className="flex flex-col items-center justify-between rounded-btn border border-brand-border bg-white px-1.5 py-2 shadow-sm">
+                      <span className="text-[9px] font-bold uppercase text-brand-muted">Y</span>
+                      <input
+                        type="range"
+                        aria-label="Pan Y"
+                        min={-100}
+                        max={100}
+                        value={stagePanY}
+                        onChange={(e) => setStagePanY(Number(e.target.value))}
+                        className="my-2 h-40 w-4 cursor-pointer accent-brand-petrol"
+                        style={{ writingMode: 'vertical-lr' }}
+                      />
+                      <span className="font-mono text-[9px] text-brand-subtle">{stagePanY}</span>
+                    </div>
+                  </div>
+
+                  {/* Bottom Horizontal (X) Movement Slider */}
+                  <div className="mt-2 flex w-full max-w-md items-center gap-2 rounded-btn border border-brand-border bg-white px-3 py-1.5 shadow-sm">
+                    <span className="text-[10px] font-bold uppercase text-brand-muted">X</span>
+                    <input
+                      type="range"
+                      aria-label="Pan X"
+                      min={-100}
+                      max={100}
+                      value={stagePanX}
+                      onChange={(e) => setStagePanX(Number(e.target.value))}
+                      className="w-full cursor-pointer accent-brand-petrol"
                     />
+                    <span className="min-w-[28px] text-right font-mono text-[10px] text-brand-subtle">
+                      {stagePanX}
+                    </span>
                   </div>
 
                   {/* Metadata + Normalized API Payload Inspector */}
@@ -893,12 +1014,16 @@ export function StudioView() {
               return (
                 <div
                   key={node.id}
-                  onClick={() => selectNode(node.id)}
+                  onClick={() => {
+                    setIsPromptNewMode(false);
+                    selectNode(node.id);
+                  }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
+                      setIsPromptNewMode(false);
                       selectNode(node.id);
                     }
                   }}
@@ -928,20 +1053,7 @@ export function StudioView() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-xs font-bold text-brand-ink">
-                          #{node.step_index}{' '}
-                          {({
-                            edit: 'Scene Edit',
-                            variation: 'Variation',
-                            upload: 'Load Image',
-                            text: 'Text Prompt',
-                            add_text_styled: 'Add Text Styled',
-                            color_correct: 'Color Correct',
-                            blur: 'Blur',
-                            transform: 'Transform',
-                            remove_bg: 'Remove Bg',
-                            blend: 'Blend Images',
-                            generate: 'Base Draft',
-                          } as Record<string, string>)[node.operation] ?? 'Base Draft'}
+                          {node.label}
                         </span>
                         {node.image_url ? (
                           <button
@@ -960,6 +1072,10 @@ export function StudioView() {
                             <Check className="h-3 w-3" />
                           </button>
                         ) : null}
+                      </div>
+
+                      <div className="text-[10px] font-semibold text-brand-petrol/80">
+                        {formatDefaultStepDescription(node)}
                       </div>
 
                       <p className="mt-0.5 line-clamp-2 text-[11px] text-brand-muted">

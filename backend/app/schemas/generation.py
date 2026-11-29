@@ -61,6 +61,7 @@ class DraftNodeCreateRequest(BaseModel):
 
 
 class DraftNodeUpdateRequest(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=120)
     model_id: Optional[str] = None
     operation: Optional[NodeOperation] = None
     prompt: Optional[str] = None

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, FlipHorizontal2, FlipVertical2, Loader2, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type {
-  AddTextStyledParams,
-  BlendParams,
-  BlurParams,
-  ColorCorrectParams,
-  GenerationNode,
-  RemoveBgModelId,
-  TransformParams,
+import {
+  formatDefaultStepDescription,
+  type AddTextStyledParams,
+  type BlendParams,
+  type BlurParams,
+  type ColorCorrectParams,
+  type GenerationNode,
+  type RemoveBgModelId,
+  type TransformParams,
 } from '../../types/studio';
 import {
   DEFAULT_ADD_TEXT_STYLED,
@@ -48,6 +49,8 @@ export function StudioToolDrawer({
   const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
   const addModularNode = useStudioStore((s) => s.addModularNode);
   const updateToolNodeParams = useStudioStore((s) => s.updateToolNodeParams);
+  const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
+  const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const connectCanvasEdge = useStudioStore((s) => s.connectCanvasEdge);
   const disconnectCanvasEdge = useStudioStore((s) => s.disconnectCanvasEdge);
   const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
@@ -501,6 +504,27 @@ export function StudioToolDrawer({
           <X className="h-4 w-4" />
         </button>
       </div>
+
+      {isEditingExistingNode && (
+        <div className="rounded-btn border border-brand-border bg-brand-canvas/60 p-3">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+            Step Name
+          </label>
+          <input
+            type="text"
+            value={selectedNode.label}
+            onChange={(e) => updateLocalNodeData(selectedNode.id, { label: e.target.value })}
+            onBlur={() => void persistNodePatch(selectedNode.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+            className="mt-1 w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink focus:border-brand-petrol focus:outline-none"
+          />
+          <div className="mt-1 text-[11px] font-semibold text-brand-muted">
+            {formatDefaultStepDescription(selectedNode)}
+          </div>
+        </div>
+      )}
 
       {/* COLOR CORRECT CONTROLS */}
       {activeStudioTool === 'color_correct' && (

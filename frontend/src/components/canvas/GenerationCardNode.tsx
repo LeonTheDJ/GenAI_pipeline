@@ -10,7 +10,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { AspectRatio, GenerationNode } from '../../types/studio';
+import {
+  formatDefaultStepDescription,
+  type AspectRatio,
+  type GenerationNode,
+} from '../../types/studio';
 
 export type GenerationCardFlowData = {
   record: GenerationNode;
@@ -65,9 +69,21 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
           isSelected ? 'bg-brand-mint' : 'bg-brand-mintSoft/60'
         }`}
       >
-        <div className="min-w-0">
-          <div className="truncate text-xs font-bold text-brand-ink">{record.label}</div>
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-petrol">
+        <div className="min-w-0 flex-1 pr-2">
+          <input
+            type="text"
+            value={record.label}
+            aria-label="Node name"
+            onChange={(e) => updateLocalNodeData(record.id, { label: e.target.value })}
+            onBlur={() => void persistNodePatch(record.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              }
+            }}
+            className="nodrag w-full truncate rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-bold text-brand-ink hover:border-brand-border focus:border-brand-petrol focus:bg-white focus:outline-none"
+          />
+          <div className="flex items-center gap-1.5 px-1 text-[10px] font-semibold text-brand-petrol">
             <span>{record.model_name}</span>
             {modelDesc ? <span>• {modelDesc.cost_label}</span> : null}
           </div>
@@ -133,6 +149,11 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
             </div>
           </div>
         ) : null}
+
+        {/* Default Step & Kind Subtitle underneath the image */}
+        <div className="flex items-center justify-between px-0.5 text-[10px] font-semibold text-brand-muted">
+          <span>{formatDefaultStepDescription(record)}</span>
+        </div>
 
         {record.status === 'error' && record.error_message ? (
           <div className="rounded-btn border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">

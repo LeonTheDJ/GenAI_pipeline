@@ -540,3 +540,50 @@ def test_multi_handle_per_dot_wiring_for_blur_and_add_text_styled(test_client: T
     assert txt_edges["text"]["source"] == text_src["id"]
     txt_updated = next(n for n in g_txt["nodes"] if n["id"] == text_overlay_node["id"])
     assert txt_updated["parent_node_id"] == img_a["id"]
+
+
+def test_bidirectional_step_node_label_rename_persists(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def fake_subscribe(
+        self: Any,
+        application: str,
+        arguments: dict[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return {
+            "images": [{"url": TINY_PNG_DATA_URI, "width": 512, "height": 512}],
+            "seed": 42,
+        }
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", fake_subscribe)
+
+    session = test_client.post("/api/sessions", json={"name": "Rename Test"}).json()
+    sid = session["id"]
+    draft = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "generate", "model_id": "sana", "prompt": "Fresh berries"},
+    ).json()["node"]
+    assert draft["label"] == "Step 1 • Base Generation"
+
+    # Rename node via PATCH (used by both Studio Left Panel and Canvas inline input)
+    patched = test_client.patch(
+        f"/api/sessions/{sid}/nodes/{draft['id']}",
+        json={"label": "Hero Campaign Key Visual", "operation": "generate"},
+    ).json()["node"]
+    assert patched["label"] == "Hero Campaign Key Visual"
+
+    # Re-running the node preserves the custom name
+    rerun = test_client.post(
+        "/api/generate",
+        json={
+            "session_id": sid,
+            "node_id": draft["id"],
+            "model_id": "sana",
+            "operation": "generate",
+            "prompt": "Fresh berries v2",
+            "aspect_ratio": "1:1",
+        },
+    ).json()["node"]
+    assert rerun["label"] == "Hero Campaign Key Visual"

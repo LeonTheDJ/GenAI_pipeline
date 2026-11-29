@@ -118,7 +118,14 @@ interface StudioStore {
     patch: Partial<
       Pick<
         GenerationNode,
-        'prompt' | 'model_id' | 'operation' | 'aspect_ratio' | 'parameters' | 'tool_params' | 'image_url'
+        | 'label'
+        | 'prompt'
+        | 'model_id'
+        | 'operation'
+        | 'aspect_ratio'
+        | 'parameters'
+        | 'tool_params'
+        | 'image_url'
       >
     >,
   ) => void;
@@ -795,9 +802,16 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     const { activeSession } = get();
     if (!activeSession) return;
     const node = activeSession.nodes.find((n) => n.id === nodeId);
-    if (!node || node.operation === 'upload') return;
+    if (!node) return;
     try {
+      if (node.operation === 'upload') {
+        await studioApi.updateNode(activeSession.id, nodeId, {
+          label: node.label,
+        });
+        return;
+      }
       await studioApi.updateNode(activeSession.id, nodeId, {
+        label: node.label,
         model_id: node.model_id,
         operation: node.operation,
         prompt: node.prompt,

@@ -2,14 +2,15 @@ import { memo, useEffect, useState } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Check, Loader2, Play, Trash2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type {
-  AddTextStyledParams,
-  BlendParams,
-  BlurParams,
-  ColorCorrectParams,
-  GenerationNode,
-  RemoveBgModelId,
-  TransformParams,
+import {
+  formatDefaultStepDescription,
+  type AddTextStyledParams,
+  type BlendParams,
+  type BlurParams,
+  type ColorCorrectParams,
+  type GenerationNode,
+  type RemoveBgModelId,
+  type TransformParams,
 } from '../../types/studio';
 import {
   DEFAULT_ADD_TEXT_STYLED,
@@ -284,13 +285,25 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           isSelected ? 'bg-brand-mint' : 'bg-brand-mintSoft/70'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1 pr-1.5">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white border border-brand-border">
             {iconForOp()}
           </div>
-          <div className="min-w-0">
-            <div className="truncate text-xs font-bold text-brand-ink">{record.label}</div>
-            <div className="text-[10px] font-semibold text-brand-petrol">
+          <div className="min-w-0 flex-1">
+            <input
+              type="text"
+              value={record.label}
+              aria-label="Node name"
+              onChange={(e) => updateLocalNodeData(record.id, { label: e.target.value })}
+              onBlur={() => void persistNodePatch(record.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
+              className="nodrag w-full truncate rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-bold text-brand-ink hover:border-brand-border focus:border-brand-petrol focus:bg-white focus:outline-none"
+            />
+            <div className="px-1 text-[10px] font-semibold text-brand-petrol">
               {record.operation === 'remove_bg'
                 ? `${record.model_name || 'BiRefNet'} • ~${record.estimated_cost_eur.toFixed(3)}€`
                 : 'Client Node • 0.00€'}
@@ -323,6 +336,9 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
               placeholder="Reusable prompt or negative prompt..."
               className="nodrag nowheel w-full resize-none rounded-btn border border-brand-border bg-brand-canvas p-2 text-xs text-brand-ink focus:border-brand-petrol focus:outline-none"
             />
+            <div className="mt-1 text-[10px] font-semibold text-brand-muted">
+              {formatDefaultStepDescription(record)}
+            </div>
           </div>
         )}
 
@@ -342,7 +358,10 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
                 No image loaded
               </div>
             )}
-            <div className="mt-1 truncate text-[10px] text-brand-muted">
+            <div className="mt-1 text-[10px] font-semibold text-brand-muted">
+              {formatDefaultStepDescription(record)}
+            </div>
+            <div className="mt-0.5 truncate text-[10px] text-brand-subtle">
               Supports RGB image or R-channel Mask output
             </div>
           </div>
@@ -350,35 +369,40 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
         {/* 3. IMAGE PREVIEW FOR PROCESSING NODES */}
         {record.operation !== 'text' && record.operation !== 'upload' && (
-          <div className="relative overflow-hidden rounded-btn border border-brand-border bg-brand-canvas">
-            {isRunning ? (
-              <div className="flex h-36 flex-col items-center justify-center text-brand-petrol">
-                <Loader2 className="h-5 w-5 animate-spin" />
-                <span className="mt-1.5 text-[11px] font-bold">Running RemBG locally...</span>
-              </div>
-            ) : livePreview ? (
-              <img
-                src={
-                  record.operation === 'remove_bg' && showMaskPreview && record.mask_url
-                    ? record.mask_url
-                    : livePreview
-                }
-                alt={record.label}
-                className="h-36 w-full object-contain"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
-                  backgroundSize: '12px 12px',
-                  backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0',
-                }}
-              />
-            ) : (
-              <div className="flex h-28 items-center justify-center px-3 text-center text-[11px] text-brand-muted">
-                {record.operation === 'blend'
-                  ? 'Wire Base Image & Layer Image to preview composite'
-                  : 'Wire an image input to preview'}
-              </div>
-            )}
+          <div>
+            <div className="relative overflow-hidden rounded-btn border border-brand-border bg-brand-canvas">
+              {isRunning ? (
+                <div className="flex h-36 flex-col items-center justify-center text-brand-petrol">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span className="mt-1.5 text-[11px] font-bold">Running AI segmentation...</span>
+                </div>
+              ) : livePreview ? (
+                <img
+                  src={
+                    record.operation === 'remove_bg' && showMaskPreview && record.mask_url
+                      ? record.mask_url
+                      : livePreview
+                  }
+                  alt={record.label}
+                  className="h-36 w-full object-contain"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
+                    backgroundSize: '12px 12px',
+                    backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0',
+                  }}
+                />
+              ) : (
+                <div className="flex h-28 items-center justify-center px-3 text-center text-[11px] text-brand-muted">
+                  {record.operation === 'blend'
+                    ? 'Wire Base Image & Layer Image to preview composite'
+                    : 'Wire an image input to preview'}
+                </div>
+              )}
+            </div>
+            <div className="mt-1 px-0.5 text-[10px] font-semibold text-brand-muted">
+              {formatDefaultStepDescription(record)}
+            </div>
           </div>
         )}
 

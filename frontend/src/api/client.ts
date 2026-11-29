@@ -195,6 +195,7 @@ export const studioApi = {
     sessionId: string,
     nodeId: string,
     payload: {
+      label?: string;
       model_id?: string;
       operation?: NodeOperation;
       prompt?: string;

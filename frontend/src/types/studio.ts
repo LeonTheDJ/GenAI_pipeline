@@ -12,6 +12,27 @@ export type NodeOperation =
   | 'blend';
 export type AspectRatio = '1:1' | '4:5' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ViewMode = 'studio' | 'canvas';
+
+export const OPERATION_TITLES: Record<NodeOperation, string> = {
+  generate: 'Base Generation',
+  edit: 'Instructional Edit',
+  variation: 'Style Variation',
+  upload: 'Load Image',
+  text: 'Text Prompt',
+  add_text_styled: 'Add Text Styled',
+  color_correct: 'Color Correct',
+  blur: 'Blur',
+  transform: 'Transform',
+  remove_bg: 'Remove Background',
+  blend: 'Blend Images',
+};
+
+export function formatDefaultStepDescription(node: {
+  step_index: number;
+  operation: NodeOperation;
+}): string {
+  return `Step ${node.step_index} • ${OPERATION_TITLES[node.operation] ?? 'Generation'}`;
+}
 export type StudioToolPanel =
   | 'none'
   | 'remove_bg'

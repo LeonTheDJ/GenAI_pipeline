@@ -260,9 +260,18 @@ async def update_node(
         node.cost_tier = adapter.descriptor.cost_tier
         node.estimated_cost_eur = adapter.descriptor.estimated_cost_eur
 
-    if req.operation is not None:
+    if req.operation is not None and req.operation != node.operation:
+        old_default_prefix = f"Step {node.step_index} •"
         node.operation = req.operation
-        node.label = f"Step {node.step_index} • {_operation_title(req.operation)}"
+        if node.label.startswith(old_default_prefix):
+            node.label = f"Step {node.step_index} • {_operation_title(req.operation)}"
+    if req.label is not None:
+        cleaned_label = req.label.strip()
+        node.label = (
+            cleaned_label
+            if cleaned_label
+            else f"Step {node.step_index} • {_operation_title(node.operation)}"
+        )
     if req.prompt is not None:
         node.prompt = req.prompt
     if req.aspect_ratio is not None:
@@ -388,8 +397,9 @@ async def generate_image(
     if existing_node:
         target_node = existing_node
         target_node.parent_node_id = effective_parent_id
+        if target_node.label.startswith(f"Step {target_node.step_index} •"):
+            target_node.label = f"Step {target_node.step_index} • {_operation_title(req.operation)}"
         target_node.operation = req.operation
-        target_node.label = f"Step {target_node.step_index} • {_operation_title(req.operation)}"
         target_node.model_id = adapter.descriptor.id
         target_node.model_name = adapter.descriptor.name
         target_node.provider = adapter.descriptor.provider
