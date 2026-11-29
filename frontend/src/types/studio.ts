@@ -84,7 +84,14 @@ export interface TransformParams {
 
 export interface BlendParams {
   blendMode: 'normal' | 'multiply' | 'screen' | 'overlay';
-  opacity: number; // 0 to 100 (%)
+  opacity: number;     // 0 to 100 (%)
+  scale: number;       // 0.1 to 3.0
+  x: number;           // -100 to 100 (% offset)
+  y: number;           // -100 to 100 (% offset)
+  rotation: number;    // -180 to 180 (deg)
+  flipH: boolean;
+  flipV: boolean;
+  invertMask?: boolean;
 }
 
 export interface ParameterOption {

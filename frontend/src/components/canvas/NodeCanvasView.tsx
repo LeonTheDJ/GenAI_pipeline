@@ -123,7 +123,9 @@ function NodeCanvasInner() {
 
       let normalizedTargetHandle = 'input';
       if (targetOp === 'blend') {
-        if (e.target_handle === 'image_2' || e.target_handle === 'layer_image') {
+        if (e.target_handle === 'mask') {
+          normalizedTargetHandle = 'mask';
+        } else if (e.target_handle === 'image_2' || e.target_handle === 'layer_image') {
           normalizedTargetHandle = 'image_2';
         } else {
           normalizedTargetHandle = 'image_1';

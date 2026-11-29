@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
-import { Check, Loader2, Play, Trash2 } from 'lucide-react';
+import { Check, FlipHorizontal2, FlipVertical2, Loader2, Play, Trash2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
   formatDefaultStepDescription,
@@ -78,13 +78,27 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
     (record.parent_node_id
       ? activeSession?.nodes.find((n) => n.id === record.parent_node_id) ?? null
       : null);
-  const layerUpstream = getUpstreamNode(['image_2', 'layer_image']);
-  const maskUpstream = getUpstreamNode(['mask']);
+  const layerEdge = incomingEdges.find((e) =>
+    ['image_2', 'layer_image'].includes(e.target_handle ?? ''),
+  );
+  const layerUpstream = layerEdge
+    ? activeSession?.nodes.find((n) => n.id === layerEdge.source) ?? null
+    : null;
+  const maskEdge = incomingEdges.find((e) => e.target_handle === 'mask');
+  const maskUpstream = maskEdge
+    ? activeSession?.nodes.find((n) => n.id === maskEdge.source) ?? null
+    : null;
   const textUpstream = getUpstreamNode(['text']);
 
   const primaryUrl = primaryUpstream?.image_url ?? record.source_image_url ?? null;
-  const layerUrl = layerUpstream?.image_url ?? null;
-  const maskUrl = maskUpstream?.mask_url ?? maskUpstream?.image_url ?? null;
+  const layerUrl =
+    layerEdge?.source_handle === 'mask' && layerUpstream?.mask_url
+      ? layerUpstream.mask_url
+      : layerUpstream?.image_url ?? null;
+  const maskUrl =
+    maskEdge?.source_handle === 'image' && maskUpstream?.image_url
+      ? maskUpstream.image_url
+      : maskUpstream?.mask_url ?? maskUpstream?.image_url ?? null;
 
   // Live 60fps Canvas computation for Color Correct, Blur, Add Text Styled, Transform, and Blend
   useEffect(() => {
@@ -220,6 +234,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
         return [
           { id: 'image_1', label: 'image 1' },
           { id: 'image_2', label: 'image 2', isAlt: true },
+          { id: 'mask', label: 'mask', isMask: true },
         ];
       default:
         return [{ id: 'input', label: 'image' }];
@@ -733,7 +748,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
         {/* 7. BLEND IMAGES CONTROLS */}
         {record.operation === 'blend' && (
-          <div className="nodrag nowheel space-y-1.5">
+          <div className="nodrag nowheel space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-bold text-brand-muted">Blend Mode</span>
               <select
@@ -754,22 +769,157 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
                 <option value="overlay">Overlay</option>
               </select>
             </div>
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-brand-muted">Opacity</span>
-              <span className="font-mono">{blendParams.opacity}%</span>
+            <div>
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-bold text-brand-muted">Opacity</span>
+                <span className="font-mono">{blendParams.opacity}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={blendParams.opacity}
+                onChange={(e) =>
+                  updateLocalNodeData(record.id, {
+                    tool_params: { ...blendParams, opacity: Number(e.target.value) },
+                  })
+                }
+                className="w-full accent-brand-petrol"
+              />
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={blendParams.opacity}
-              onChange={(e) =>
-                updateLocalNodeData(record.id, {
-                  tool_params: { ...blendParams, opacity: Number(e.target.value) },
-                })
-              }
-              className="w-full accent-brand-petrol"
-            />
+
+            {/* Built-in Overlay (image 2) Transform Controls */}
+            <div className="rounded-btn border border-brand-border bg-brand-canvas/50 p-2 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+                Transform Image 2
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-semibold text-brand-ink">Scale</span>
+                  <span className="font-mono">{(blendParams.scale ?? 1).toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={3.0}
+                  step={0.05}
+                  value={blendParams.scale ?? 1}
+                  onChange={(e) =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blendParams, scale: Number(e.target.value) },
+                    })
+                  }
+                  className="w-full accent-brand-petrol"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <div className="flex justify-between text-[10px]">
+                    <span className="font-semibold text-brand-ink">Pos X</span>
+                    <span className="font-mono">{blendParams.x ?? 0}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={blendParams.x ?? 0}
+                    onChange={(e) =>
+                      updateLocalNodeData(record.id, {
+                        tool_params: { ...blendParams, x: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-brand-petrol"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10px]">
+                    <span className="font-semibold text-brand-ink">Pos Y</span>
+                    <span className="font-mono">{blendParams.y ?? 0}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={blendParams.y ?? 0}
+                    onChange={(e) =>
+                      updateLocalNodeData(record.id, {
+                        tool_params: { ...blendParams, y: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-brand-petrol"
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-semibold text-brand-ink">Rotation</span>
+                  <span className="font-mono">{blendParams.rotation ?? 0}°</span>
+                </div>
+                <input
+                  type="range"
+                  min={-180}
+                  max={180}
+                  value={blendParams.rotation ?? 0}
+                  onChange={(e) =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blendParams, rotation: Number(e.target.value) },
+                    })
+                  }
+                  className="w-full accent-brand-petrol"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blendParams, flipH: !blendParams.flipH },
+                    })
+                  }
+                  className={`inline-flex items-center justify-center gap-1 rounded border py-1 text-[10px] font-bold ${
+                    blendParams.flipH
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink'
+                  }`}
+                >
+                  <FlipHorizontal2 className="h-3 w-3" />
+                  <span>Flip H</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blendParams, flipV: !blendParams.flipV },
+                    })
+                  }
+                  className={`inline-flex items-center justify-center gap-1 rounded border py-1 text-[10px] font-bold ${
+                    blendParams.flipV
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink'
+                  }`}
+                >
+                  <FlipVertical2 className="h-3 w-3" />
+                  <span>Flip V</span>
+                </button>
+              </div>
+            </div>
+
+            {maskUrl && (
+              <label className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-ink">
+                <input
+                  type="checkbox"
+                  checked={Boolean(blendParams.invertMask)}
+                  onChange={(e) =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blendParams, invertMask: e.target.checked },
+                    })
+                  }
+                  className="accent-brand-petrol"
+                />
+                <span>Invert Mask</span>
+              </label>
+            )}
+
             <button
               type="button"
               disabled={!livePreview}

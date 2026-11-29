@@ -107,9 +107,6 @@ export function StudioToolDrawer({
   // Blend state
   const [layerNodeId, setLayerNodeId] = useState<string>('');
   const [blendParams, setBlendParams] = useState<BlendParams>({ ...DEFAULT_BLEND });
-  const [blendLayerTransform, setBlendLayerTransform] = useState<TransformParams>({
-    ...DEFAULT_TRANSFORM,
-  });
 
   const [isCommitting, setIsCommitting] = useState(false);
 
@@ -153,7 +150,6 @@ export function StudioToolDrawer({
           ...DEFAULT_BLEND,
           ...(selectedNode.tool_params as Partial<BlendParams>),
         });
-        setBlendLayerTransform({ ...DEFAULT_TRANSFORM });
         if (layerEdge?.source) setLayerNodeId(layerEdge.source);
       } else if (activeStudioTool === 'remove_bg') {
         if (
@@ -172,7 +168,6 @@ export function StudioToolDrawer({
       setTextStyledParams({ ...DEFAULT_ADD_TEXT_STYLED });
       setTransformParams({ ...DEFAULT_TRANSFORM });
       setBlendParams({ ...DEFAULT_BLEND });
-      setBlendLayerTransform({ ...DEFAULT_TRANSFORM });
     }
   }, [activeStudioTool, selectedNode.id, selectedNode.operation, onPreviewChange]);
 
@@ -211,21 +206,9 @@ export function StudioToolDrawer({
         const layerNode = allImageNodes.find((n) => n.id === layerNodeId);
         if (!layerNode?.image_url) return;
 
-        const hasLayerTransform =
-          blendLayerTransform.x !== 0 ||
-          blendLayerTransform.y !== 0 ||
-          blendLayerTransform.scale !== 1 ||
-          blendLayerTransform.rotation !== 0 ||
-          blendLayerTransform.flipH ||
-          blendLayerTransform.flipV;
-
-        const effectiveLayerUrl = hasLayerTransform
-          ? await renderTransform(layerNode.image_url, blendLayerTransform, baseWidth, baseHeight)
-          : layerNode.image_url;
-
         const url = await renderBlendImages(
           baseImageUrl,
-          effectiveLayerUrl,
+          layerNode.image_url,
           blendParams,
           maskUrl,
         );
@@ -247,7 +230,6 @@ export function StudioToolDrawer({
     textStyledParams,
     transformParams,
     blendParams,
-    blendLayerTransform,
     layerNodeId,
     selectedMaskNodeId,
   ]);
@@ -401,48 +383,19 @@ export function StudioToolDrawer({
     if (!layerNode?.image_url) return;
     setIsCommitting(true);
 
-    const hasLayerTransform =
-      blendLayerTransform.x !== 0 ||
-      blendLayerTransform.y !== 0 ||
-      blendLayerTransform.scale !== 1 ||
-      blendLayerTransform.rotation !== 0 ||
-      blendLayerTransform.flipH ||
-      blendLayerTransform.flipV;
-
-    let effectiveLayerNodeId = layerNode.id;
-    let effectiveLayerUrl = layerNode.image_url;
-
-    if (hasLayerTransform) {
-      const transformedUrl = await renderTransform(
-        layerNode.image_url,
-        blendLayerTransform,
-        asNew ? selectedNode.width || 1024 : baseWidth,
-        asNew ? selectedNode.height || 1024 : baseHeight,
-      );
-      const transformNode = await addModularNode('transform', {
-        parentNodeId: layerNode.id,
-        targetHandle: 'input',
-        toolParams: { ...blendLayerTransform },
-        bakedImageDataUrl: transformedUrl,
-      });
-      if (transformNode) {
-        effectiveLayerNodeId = transformNode.id;
-        effectiveLayerUrl = transformedUrl;
-      }
-    }
-
     const maskNode = maskCandidates.find((m) => m.id === selectedMaskNodeId);
     const maskUrl = maskNode ? maskNode.mask_url ?? maskNode.image_url : null;
     const bakedComposite = await renderBlendImages(
       srcUrl,
-      effectiveLayerUrl,
+      layerNode.image_url,
       blendParams,
       maskUrl,
     );
 
     if (isEditingExistingNode && !asNew) {
       await updateToolNodeParams(selectedNode.id, { ...blendParams }, bakedComposite);
-      await connectCanvasEdge(effectiveLayerNodeId, selectedNode.id, 'image', 'image_2');
+      await connectCanvasEdge(layerNode.id, selectedNode.id, 'image', 'image_2');
+      await syncMaskEdgeOnExisting(selectedNode.id, maskNode);
       setIsCommitting(false);
       onPreviewChange(null);
       return;
@@ -456,7 +409,15 @@ export function StudioToolDrawer({
     });
 
     if (blendNode) {
-      await connectCanvasEdge(effectiveLayerNodeId, blendNode.id, 'image', 'image_2');
+      await connectCanvasEdge(layerNode.id, blendNode.id, 'image', 'image_2');
+      if (maskNode) {
+        await connectCanvasEdge(
+          maskNode.id,
+          blendNode.id,
+          maskNode.mask_url ? 'mask' : 'image',
+          'mask',
+        );
+      }
     }
 
     setIsCommitting(false);
@@ -1126,10 +1087,10 @@ export function StudioToolDrawer({
 
       {/* BLEND & COMPOSITE CONTROLS */}
       {activeStudioTool === 'blend' && (
-        <div className="space-y-2.5 text-xs">
+        <div className="space-y-3 text-xs">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold">Overlay Layer</label>
+              <label className="text-[11px] font-semibold">Overlay Layer (Image 2)</label>
               <button
                 type="button"
                 onClick={onTriggerUpload}
@@ -1150,51 +1111,6 @@ export function StudioToolDrawer({
                 </option>
               ))}
             </select>
-          </div>
-
-          {/* Embedded Layer Transform Gizmo (Auto-creates Transform Node in Canvas!) */}
-          <div className="rounded-btn border border-brand-border bg-white p-2.5 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-brand-ink">
-              <TransformIcon size={13} className="text-brand-petrol" />
-              <span>Transform Overlay Layer</span>
-            </div>
-            <div className="flex items-center justify-between text-[10px]">
-              <span>Scale ({blendLayerTransform.scale.toFixed(2)}x)</span>
-              <input
-                type="range"
-                min={0.2}
-                max={2.5}
-                step={0.05}
-                value={blendLayerTransform.scale}
-                onChange={(e) =>
-                  setBlendLayerTransform({
-                    ...blendLayerTransform,
-                    scale: Number(e.target.value),
-                  })
-                }
-                className="w-32 accent-brand-petrol"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <input
-                type="number"
-                placeholder="X px"
-                value={blendLayerTransform.x}
-                onChange={(e) =>
-                  setBlendLayerTransform({ ...blendLayerTransform, x: Number(e.target.value) })
-                }
-                className="rounded border border-brand-border px-2 py-1 text-[11px]"
-              />
-              <input
-                type="number"
-                placeholder="Y px"
-                value={blendLayerTransform.y}
-                onChange={(e) =>
-                  setBlendLayerTransform({ ...blendLayerTransform, y: Number(e.target.value) })
-                }
-                className="rounded border border-brand-border px-2 py-1 text-[11px]"
-              />
-            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -1231,21 +1147,139 @@ export function StudioToolDrawer({
             </div>
           </div>
 
-          {maskCandidates.length > 0 && (
+          {/* Built-in Overlay Transform Settings (stored directly on Blend node) */}
+          <div className="rounded-btn border border-brand-border bg-brand-canvas/40 p-2.5 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-brand-ink">
+              <TransformIcon size={13} className="text-brand-petrol" />
+              <span>Transform Overlay (Image 2)</span>
+            </div>
+
             <div>
-              <label className="mb-1 block text-[11px] font-semibold">Mask (R-Channel / Alpha)</label>
-              <select
-                value={selectedMaskNodeId}
-                onChange={(e) => setSelectedMaskNodeId(e.target.value)}
-                className="w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs"
+              <div className="flex justify-between text-[11px]">
+                <span className="font-semibold">Scale</span>
+                <span className="rounded bg-brand-mint px-1.5 font-mono text-brand-petrol">
+                  {(blendParams.scale ?? 1).toFixed(2)}x
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.1}
+                max={3.0}
+                step={0.05}
+                value={blendParams.scale ?? 1}
+                onChange={(e) => setBlendParams({ ...blendParams, scale: Number(e.target.value) })}
+                className="w-full accent-brand-petrol"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <div className="flex justify-between text-[11px]">
+                  <span className="font-semibold">Pos X</span>
+                  <span className="font-mono text-brand-muted">{blendParams.x ?? 0}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  value={blendParams.x ?? 0}
+                  onChange={(e) => setBlendParams({ ...blendParams, x: Number(e.target.value) })}
+                  className="w-full accent-brand-petrol"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px]">
+                  <span className="font-semibold">Pos Y</span>
+                  <span className="font-mono text-brand-muted">{blendParams.y ?? 0}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  value={blendParams.y ?? 0}
+                  onChange={(e) => setBlendParams({ ...blendParams, y: Number(e.target.value) })}
+                  className="w-full accent-brand-petrol"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px]">
+                <span className="font-semibold">Rotation</span>
+                <span className="rounded bg-brand-mint px-1.5 font-mono text-brand-petrol">
+                  {blendParams.rotation ?? 0}°
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                value={blendParams.rotation ?? 0}
+                onChange={(e) =>
+                  setBlendParams({ ...blendParams, rotation: Number(e.target.value) })
+                }
+                className="w-full accent-brand-petrol"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBlendParams({ ...blendParams, flipH: !blendParams.flipH })}
+                className={`flex-1 inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
+                  blendParams.flipH
+                    ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                    : 'border-brand-border bg-white text-brand-ink'
+                }`}
               >
-                <option value="">None</option>
-                {maskCandidates.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    #{m.step_index} {m.label}
-                  </option>
-                ))}
-              </select>
+                <FlipHorizontal2 className="h-3.5 w-3.5" />
+                <span>Flip H</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBlendParams({ ...blendParams, flipV: !blendParams.flipV })}
+                className={`flex-1 inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
+                  blendParams.flipV
+                    ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                    : 'border-brand-border bg-white text-brand-ink'
+                }`}
+              >
+                <FlipVertical2 className="h-3.5 w-3.5" />
+                <span>Flip V</span>
+              </button>
+            </div>
+          </div>
+
+          {maskCandidates.length > 0 && (
+            <div className="space-y-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold">Optional Mask</label>
+                <select
+                  value={selectedMaskNodeId}
+                  onChange={(e) => setSelectedMaskNodeId(e.target.value)}
+                  className="w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="">None (Use Image 2 Alpha)</option>
+                  {maskCandidates.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      #{m.step_index} {m.label} {m.mask_url ? '(Alpha Matte)' : '(R-Channel)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedMaskNodeId && (
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-brand-ink">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(blendParams.invertMask)}
+                    onChange={(e) =>
+                      setBlendParams({ ...blendParams, invertMask: e.target.checked })
+                    }
+                    className="accent-brand-petrol"
+                  />
+                  <span>Invert Mask</span>
+                </label>
+              )}
             </div>
           )}
 

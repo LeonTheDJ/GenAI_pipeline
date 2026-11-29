@@ -131,15 +131,18 @@ This document defines the functional node architecture, data contracts, executio
 
 ### 1.8 Blend Images Node
 - **Inputs (1 Wire per Handle):**
-  - `image_1` (`Image (RGBA)`): Bild 1 — Bottom background layer (singular dot).
-  - `image_2` (`Image (RGBA)`): Bild 2 — Top overlay layer (singular dot).
+  - `image_1` (`Image (RGBA)`): Bottom background layer (singular dot).
+  - `image_2` (`Image (RGBA)`): Top overlay layer — preserves `image_2`'s native RGBA alpha channel so cutouts blend cleanly without background (singular dot).
+  - `mask` (`Mask (Grayscale / Alpha)`, optional): Multiplies with `image_2`'s alpha channel (singular dot).
 - **Per-Handle Connection Rule & Shortcuts:**
   - **Every input dot (handle) across all nodes accepts strictly 1 wire.** Dropping a new wire onto an already-occupied input dot automatically disconnects and replaces the existing wire on that specific dot.
-  - Nodes may expose multiple distinct input dots (e.g., `image` + `mask` on `Blur` and `Color Correct`; `image` + `text` on `Add Text Styled`; `image_1` + `image_2` on `Blend Images`).
+  - Nodes may expose multiple distinct input dots (e.g., `image` + `mask` on `Blur` and `Color Correct`; `image` + `text` on `Add Text Styled`; `image_1` + `image_2` + `mask` on `Blend Images`).
   - Selecting any wire or node on the canvas and pressing `Delete` or `Backspace` deletes it immediately (alongside the trash-bin icon on nodes).
 - **Parameters:**
-  - `blend_mode` (`enum`: `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`): Compositing blend formula.
-  - `opacity` (`float [0.0, 1.0]`, default: 1.0): Global overlay transparency.
+  - `blend_mode` (`enum`: `normal`, `multiply`, `screen`, `overlay`): Compositing blend formula.
+  - `opacity` (`float [0, 100]`, default: `100`): Overlay transparency.
+  - `scale` (`float [0.1, 3.0]`, default: `1.0`), `x` / `y` (`number [-100, 100]%`), `rotation` (`number [-180, 180]`), `flip_h` / `flip_v` (`boolean`): Built-in overlay transform settings directly inside the Blend node (standalone `Transform` node remains available separately).
+  - `invert_mask` (`boolean`, default: `false`): Invert mask multiplication on `image_2`.
 - **Outputs:**
   - `image` (`Image (RGBA)`): Composited multi-layer image.
 - **Execution Engine:**

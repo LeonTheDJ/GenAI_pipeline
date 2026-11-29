@@ -44,6 +44,13 @@ export const DEFAULT_TRANSFORM: TransformParams = {
 export const DEFAULT_BLEND: BlendParams = {
   blendMode: 'normal',
   opacity: 100,
+  scale: 1,
+  x: 0,
+  y: 0,
+  rotation: 0,
+  flipH: false,
+  flipV: false,
+  invertMask: false,
 };
 
 const imageCache = new Map<string, HTMLImageElement>();
@@ -66,7 +73,9 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Applies a grayscale mask's Red channel as the alpha channel onto an RGBA ImageData buffer.
+ * Multiplies a mask onto an RGBA target canvas's existing alpha channel.
+ * Automatically detects whether the mask image uses its own alpha channel (RGBA cutout)
+ * or grayscale Red-channel luminance (opaque matte).
  */
 function applyRedChannelMask(
   targetCtx: CanvasRenderingContext2D,
@@ -81,13 +90,23 @@ function applyRedChannelMask(
   const maskCtx = maskCanvas.getContext('2d');
   if (!maskCtx) return;
 
+  maskCtx.clearRect(0, 0, width, height);
   maskCtx.drawImage(maskImg, 0, 0, width, height);
   const maskData = maskCtx.getImageData(0, 0, width, height).data;
   const targetData = targetCtx.getImageData(0, 0, width, height);
   const pixels = targetData.data;
 
+  // Detect whether maskImg carries meaningful alpha transparency vs opaque grayscale RGB
+  let hasAlphaVariation = false;
+  for (let i = 3; i < maskData.length; i += 16) {
+    if (maskData[i] < 250) {
+      hasAlphaVariation = true;
+      break;
+    }
+  }
+
   for (let i = 0; i < pixels.length; i += 4) {
-    const rawAlpha = maskData[i] / 255; // Red channel (0..255)
+    const rawAlpha = hasAlphaVariation ? maskData[i + 3] / 255 : maskData[i] / 255;
     const maskAlpha = invert ? 1 - rawAlpha : rawAlpha;
     pixels[i + 3] = Math.round(pixels[i + 3] * maskAlpha);
   }
@@ -186,6 +205,8 @@ export async function renderBlendImages(
 
   const w = baseImg.naturalWidth || 1024;
   const h = baseImg.naturalHeight || 1024;
+  const srcW = layerImg.naturalWidth || w;
+  const srcH = layerImg.naturalHeight || h;
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -193,21 +214,39 @@ export async function renderBlendImages(
   const ctx = canvas.getContext('2d');
   if (!ctx) return baseImageUrl;
 
+  ctx.clearRect(0, 0, w, h);
   ctx.drawImage(baseImg, 0, 0, w, h);
 
-  // Prepare layer canvas (for optional mask extraction via Red channel)
+  // Render image 2 onto a transparent RGBA buffer with built-in aspect-preserving transform
   const layerCanvas = document.createElement('canvas');
   layerCanvas.width = w;
   layerCanvas.height = h;
   const layerCtx = layerCanvas.getContext('2d');
   if (!layerCtx) return baseImageUrl;
 
-  layerCtx.drawImage(layerImg, 0, 0, w, h);
+  layerCtx.clearRect(0, 0, w, h);
+  layerCtx.save();
 
+  const containScale = Math.min(w / srcW, h / srcH);
+  const effectiveScale = containScale * (params.scale ?? 1);
+  const offsetX = ((params.x ?? 0) / 100) * w;
+  const offsetY = ((params.y ?? 0) / 100) * h;
+  const rotationRad = ((params.rotation ?? 0) * Math.PI) / 180;
+
+  layerCtx.translate(w / 2 + offsetX, h / 2 + offsetY);
+  layerCtx.rotate(rotationRad);
+  layerCtx.scale(
+    effectiveScale * (params.flipH ? -1 : 1),
+    effectiveScale * (params.flipV ? -1 : 1),
+  );
+  layerCtx.drawImage(layerImg, -srcW / 2, -srcH / 2, srcW, srcH);
+  layerCtx.restore();
+
+  // Optional mask multiplies with image 2's existing RGBA alpha channel
   if (maskUrl) {
     try {
       const maskImg = await loadImageElement(maskUrl);
-      applyRedChannelMask(layerCtx, maskImg, w, h);
+      applyRedChannelMask(layerCtx, maskImg, w, h, Boolean(params.invertMask));
     } catch {
       // Proceed without mask if mask fails to load
     }

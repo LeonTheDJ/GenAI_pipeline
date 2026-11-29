@@ -614,7 +614,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     // Determine effective slot: every dot (handle) accepts strictly 1 wire
     let resolvedHandle: string = 'input';
     if (isBlend) {
-      if (targetHandle === 'image_1' || targetHandle === 'image_2') {
+      if (targetHandle === 'image_1' || targetHandle === 'image_2' || targetHandle === 'mask') {
         resolvedHandle = targetHandle;
       } else {
         const existingSlots = new Set(
