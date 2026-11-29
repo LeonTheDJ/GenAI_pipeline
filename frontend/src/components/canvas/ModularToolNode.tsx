@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
 import { Check, FlipHorizontal2, FlipVertical2, Loader2, Play, Trash2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
@@ -66,26 +66,31 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
   const isRunning = record.status === 'running' || generatingNodeIds.includes(record.id);
 
-  // Resolve upstream connected images/masks/text for this node from session edges
+  // Resolve upstream connected images/masks/text for this node from session edges (latest edge wins)
   const incomingEdges = (activeSession?.edges ?? []).filter((e) => e.target === record.id);
+  const getUpstreamEdge = (handleNames: (string | null | undefined)[]) =>
+    [...incomingEdges].reverse().find((e) => handleNames.includes(e.target_handle));
   const getUpstreamNode = (handleNames: (string | null | undefined)[]) => {
-    const edge = incomingEdges.find((e) => handleNames.includes(e.target_handle));
+    const edge = getUpstreamEdge(handleNames);
     if (!edge) return null;
     return activeSession?.nodes.find((n) => n.id === edge.source) ?? null;
   };
 
+  const primaryEdge = getUpstreamEdge(['input', 'image_1', 'image', 'base_image', null, undefined]);
   const primaryUpstream =
-    getUpstreamNode(['input', 'image_1', 'image', 'base_image', null, undefined]) ??
+    (primaryEdge
+      ? activeSession?.nodes.find((n) => n.id === primaryEdge.source) ?? null
+      : null) ??
     (record.parent_node_id
       ? activeSession?.nodes.find((n) => n.id === record.parent_node_id) ?? null
       : null);
-  const layerEdge = incomingEdges.find((e) =>
-    ['image_2', 'layer_image'].includes(e.target_handle ?? ''),
-  );
+  const layerEdge = [...incomingEdges]
+    .reverse()
+    .find((e) => ['image_2', 'layer_image'].includes(e.target_handle ?? ''));
   const layerUpstream = layerEdge
     ? activeSession?.nodes.find((n) => n.id === layerEdge.source) ?? null
     : null;
-  const maskEdge = incomingEdges.find((e) => e.target_handle === 'mask');
+  const maskEdge = [...incomingEdges].reverse().find((e) => e.target_handle === 'mask');
   const maskUpstream = maskEdge
     ? activeSession?.nodes.find((n) => n.id === maskEdge.source) ?? null
     : null;
@@ -100,6 +105,44 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
     maskEdge?.source_handle === 'image' && maskUpstream?.image_url
       ? maskUpstream.image_url
       : maskUpstream?.mask_url ?? maskUpstream?.image_url ?? null;
+
+  // Bake Blend composite once when wired inputs (image_1, image_2, mask) change — NOT on slider drags
+  const wiredBlendSig =
+    record.operation === 'blend' && primaryUrl && layerUrl
+      ? `${primaryUpstream?.id ?? ''}:${primaryUrl}|${layerUpstream?.id ?? ''}:${layerUrl}|${maskUpstream?.id ?? ''}:${maskUrl ?? ''}`
+      : null;
+  const prevWiredBlendSigRef = useRef<string | null>(
+    record.image_url && wiredBlendSig ? wiredBlendSig : null,
+  );
+
+  useEffect(() => {
+    if (record.operation !== 'blend' || !primaryUrl || !layerUrl || !wiredBlendSig) {
+      return;
+    }
+    if (prevWiredBlendSigRef.current === wiredBlendSig && record.image_url) {
+      return;
+    }
+    prevWiredBlendSigRef.current = wiredBlendSig;
+    let cancelled = false;
+
+    const bakeWiredComposite = async () => {
+      const currentParams: BlendParams = {
+        ...DEFAULT_BLEND,
+        ...(useStudioStore.getState().activeSession?.nodes.find((n) => n.id === record.id)
+          ?.tool_params as Partial<BlendParams>),
+      };
+      const out = await renderBlendImages(primaryUrl, layerUrl, currentParams, maskUrl);
+      if (!cancelled) {
+        setLivePreview(out);
+        await updateToolNodeParams(record.id, currentParams as unknown as Record<string, unknown>, out);
+      }
+    };
+
+    void bakeWiredComposite();
+    return () => {
+      cancelled = true;
+    };
+  }, [record.id, record.operation, record.image_url, primaryUrl, layerUrl, maskUrl, wiredBlendSig, updateToolNodeParams]);
 
   // Live 60fps Canvas computation for Color Correct, Blur, Add Text Styled, Transform, and Blend
   useEffect(() => {

@@ -197,11 +197,21 @@ class SessionStorageService:
         source_handle: Optional[str] = None,
         target_handle: Optional[str] = None,
     ) -> None:
-        # Only replace existing edge on the exact same target + target_handle slot
+        def _canonical_slot(h: Optional[str]) -> str:
+            if h in ("image_2", "layer_image"):
+                return "image_2"
+            if h == "mask":
+                return "mask"
+            if h == "text":
+                return "text"
+            return "primary"
+
+        incoming_slot = _canonical_slot(target_handle)
+        # Replace any existing edge occupying the same canonical target slot
         session.edges = [
             e
             for e in session.edges
-            if not (e.target == target_node_id and e.target_handle == target_handle)
+            if not (e.target == target_node_id and _canonical_slot(e.target_handle) == incoming_slot)
         ]
         if parent_node_id:
             handle_suffix = f"_{target_handle}" if target_handle else ""

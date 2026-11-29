@@ -70,9 +70,18 @@ export function StudioToolDrawer({
 
   const isEditingExistingNode = selectedNode.operation === activeStudioTool;
   const incomingEdges = edges.filter((e) => e.target === selectedNode.id);
-  const primaryEdge = incomingEdges.find((e) =>
-    ['input', 'image', 'image_1', 'base_image', null, undefined].includes(e.target_handle),
-  );
+  const primaryEdge = [...incomingEdges]
+    .reverse()
+    .find((e) =>
+      ['input', 'image', 'image_1', 'base_image', null, undefined].includes(e.target_handle),
+    );
+  const wiredLayerEdge = [...incomingEdges]
+    .reverse()
+    .find((e) => e.target_handle === 'image_2' || e.target_handle === 'layer_image');
+  const wiredMaskEdge = [...incomingEdges].reverse().find((e) => e.target_handle === 'mask');
+  const wiredLayerId = wiredLayerEdge?.source ?? '';
+  const wiredMaskId = wiredMaskEdge?.source ?? '';
+
   const primaryUpstream =
     (primaryEdge ? nodes.find((n) => n.id === primaryEdge.source) : null) ??
     (selectedNode.parent_node_id
@@ -171,13 +180,24 @@ export function StudioToolDrawer({
     }
   }, [activeStudioTool, selectedNode.id, selectedNode.operation, onPreviewChange]);
 
+  // Keep Overlay Layer (image_2) and Mask dropdowns synced whenever Canvas edges change
+  useEffect(() => {
+    if (!isEditingExistingNode) return;
+    if (activeStudioTool === 'blend' && wiredLayerId) {
+      setLayerNodeId(wiredLayerId);
+    }
+    setSelectedMaskNodeId(wiredMaskId);
+  }, [isEditingExistingNode, activeStudioTool, wiredLayerId, wiredMaskId]);
+
+  const effectiveLayerNodeId =
+    layerNodeId || (isEditingExistingNode ? wiredLayerId : '') || imageNodes[0]?.id || allImageNodes[0]?.id || '';
+
   // Default layer selection for Blend
   useEffect(() => {
-    if (activeStudioTool === 'blend' && !layerNodeId) {
-      const other = imageNodes[0] ?? allImageNodes[0];
-      if (other) setLayerNodeId(other.id);
+    if (activeStudioTool === 'blend' && !layerNodeId && effectiveLayerNodeId) {
+      setLayerNodeId(effectiveLayerNodeId);
     }
-  }, [activeStudioTool, layerNodeId, imageNodes, allImageNodes]);
+  }, [activeStudioTool, layerNodeId, effectiveLayerNodeId]);
 
   // Live 60fps preview computation (renders against upstream source when re-editing an effect node!)
   useEffect(() => {
@@ -203,7 +223,7 @@ export function StudioToolDrawer({
         const url = await renderTransform(baseImageUrl, transformParams, baseWidth, baseHeight);
         if (!cancelled) onPreviewChange(url);
       } else if (activeStudioTool === 'blend') {
-        const layerNode = allImageNodes.find((n) => n.id === layerNodeId);
+        const layerNode = allImageNodes.find((n) => n.id === effectiveLayerNodeId);
         if (!layerNode?.image_url) return;
 
         const url = await renderBlendImages(
@@ -230,7 +250,7 @@ export function StudioToolDrawer({
     textStyledParams,
     transformParams,
     blendParams,
-    layerNodeId,
+    effectiveLayerNodeId,
     selectedMaskNodeId,
   ]);
 
@@ -379,7 +399,7 @@ export function StudioToolDrawer({
   const handleCommitBlend = async (asNew = false) => {
     const srcUrl = asNew ? selectedNode.image_url : baseImageUrl;
     if (!srcUrl) return;
-    const layerNode = allImageNodes.find((n) => n.id === layerNodeId);
+    const layerNode = allImageNodes.find((n) => n.id === effectiveLayerNodeId);
     if (!layerNode?.image_url) return;
     setIsCommitting(true);
 
@@ -1101,8 +1121,28 @@ export function StudioToolDrawer({
               </button>
             </div>
             <select
-              value={layerNodeId}
-              onChange={(e) => setLayerNodeId(e.target.value)}
+              value={effectiveLayerNodeId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setLayerNodeId(nextId);
+                if (isEditingExistingNode && nextId) {
+                  void (async () => {
+                    await connectCanvasEdge(nextId, selectedNode.id, 'image', 'image_2');
+                    const nextLayer = allImageNodes.find((n) => n.id === nextId);
+                    if (baseImageUrl && nextLayer?.image_url) {
+                      const maskNode = maskCandidates.find((m) => m.id === selectedMaskNodeId);
+                      const maskUrl = maskNode ? maskNode.mask_url ?? maskNode.image_url : null;
+                      const out = await renderBlendImages(
+                        baseImageUrl,
+                        nextLayer.image_url,
+                        blendParams,
+                        maskUrl,
+                      );
+                      await updateToolNodeParams(selectedNode.id, { ...blendParams }, out);
+                    }
+                  })();
+                }
+              }}
               className="w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs"
             >
               {imageNodes.map((n) => (
@@ -1286,7 +1326,7 @@ export function StudioToolDrawer({
           <div className="space-y-1.5">
             <button
               type="button"
-              disabled={isCommitting || !layerNodeId}
+              disabled={isCommitting || !effectiveLayerNodeId}
               onClick={() => void handleCommitBlend(false)}
               className="flex w-full items-center justify-center gap-1.5 rounded-btn bg-brand-cta py-2 text-xs font-bold text-white hover:bg-brand-ctaHover disabled:opacity-50"
             >
@@ -1300,7 +1340,7 @@ export function StudioToolDrawer({
             {isEditingExistingNode && selectedNode.image_url && (
               <button
                 type="button"
-                disabled={isCommitting || !layerNodeId}
+                disabled={isCommitting || !effectiveLayerNodeId}
                 onClick={() => void handleCommitBlend(true)}
                 className="flex w-full items-center justify-center gap-1 rounded-btn border border-brand-border bg-brand-canvas py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft disabled:opacity-50"
               >
