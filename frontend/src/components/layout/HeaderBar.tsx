@@ -7,6 +7,7 @@ import {
   GitBranch,
   LayoutTemplate,
   Plus,
+  RefreshCw,
   Settings,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
@@ -25,6 +26,8 @@ export function HeaderBar() {
   const selectSession = useStudioStore((s) => s.selectSession);
   const createNewSession = useStudioStore((s) => s.createNewSession);
   const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
+  const refreshWorkspace = useStudioStore((s) => s.refreshWorkspace);
+  const isRefreshingUi = useStudioStore((s) => s.isRefreshingUi);
 
   const [creatingSession, setCreatingSession] = useState(false);
   const [newSessionTitle, setNewSessionTitle] = useState('');
@@ -203,6 +206,19 @@ export function HeaderBar() {
             {viewMode === 'canvas' ? (
               <span className="absolute inset-x-0 bottom-0 h-[3px] bg-brand-petrol" />
             ) : null}
+          </button>
+
+          <button
+            type="button"
+            disabled={isRefreshingUi}
+            onClick={() => void refreshWorkspace()}
+            title="Refresh Studio viewer, Session History, and Node Canvas"
+            className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-brand-canvas/60 px-3 py-1.5 text-xs font-bold text-brand-ink shadow-sm transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-brand-petrol ${isRefreshingUi ? 'animate-spin' : ''}`}
+            />
+            <span>Refresh UI</span>
           </button>
         </nav>
 

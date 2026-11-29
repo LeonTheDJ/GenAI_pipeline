@@ -351,8 +351,8 @@ def test_birefnet_remove_background_and_cost_tracking(
     node = rembg_resp.json()["node"]
     assert node["status"] == "completed"
     assert node["model_id"] == "fal-ai/birefnet"
-    assert node["image_url"].endswith("_cutout.png")
-    assert node["mask_url"].endswith("_mask.png")
+    assert node["image_url"].split("?")[0].endswith("_cutout.png")
+    assert node["mask_url"].split("?")[0].endswith("_mask.png")
     assert captured_calls[-1]["endpoint"] == "fal-ai/birefnet"
     assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
 

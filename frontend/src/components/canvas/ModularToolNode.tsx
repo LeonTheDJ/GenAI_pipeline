@@ -51,6 +51,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
   const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
   const generatingNodeIds = useStudioStore((s) => s.generatingNodeIds);
+  const uiRefreshNonce = useStudioStore((s) => s.uiRefreshNonce);
   const updateNodeInternals = useUpdateNodeInternals();
 
   const [livePreview, setLivePreview] = useState<string | null>(record.image_url ?? null);
@@ -157,6 +158,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
     layerUrl,
     maskUrl,
     textUpstream?.prompt,
+    uiRefreshNonce,
   ]);
 
   const iconForOp = () => {
@@ -256,7 +258,15 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
   useEffect(() => {
     updateNodeInternals(record.id);
-  }, [record.id, record.operation, record.status, Boolean(livePreview), Boolean(record.image_url), updateNodeInternals]);
+  }, [
+    record.id,
+    record.operation,
+    record.status,
+    Boolean(livePreview),
+    Boolean(record.image_url),
+    uiRefreshNonce,
+    updateNodeInternals,
+  ]);
 
   return (
     <div

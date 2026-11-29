@@ -55,6 +55,10 @@ export const DEFAULT_BLEND: BlendParams = {
 
 const imageCache = new Map<string, HTMLImageElement>();
 
+export function clearImageCache(): void {
+  imageCache.clear();
+}
+
 export function loadImageElement(src: string): Promise<HTMLImageElement> {
   const cached = imageCache.get(src);
   if (cached && cached.complete && cached.naturalWidth > 0) {

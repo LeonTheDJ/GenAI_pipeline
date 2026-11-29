@@ -239,12 +239,14 @@ class SessionStorageService:
                 width, height = img.size
         except Exception:
             pass
-        return f"/assets/{file_name}", width, height
+        ver = int(datetime.now(timezone.utc).timestamp() * 1000)
+        return f"/assets/{file_name}?v={ver}", width, height
 
     def save_raw_asset(self, raw_bytes: bytes, file_name: str) -> str:
         target_path = get_settings().assets_dir / file_name
         target_path.write_bytes(raw_bytes)
-        return f"/assets/{file_name}"
+        ver = int(datetime.now(timezone.utc).timestamp() * 1000)
+        return f"/assets/{file_name}?v={ver}"
 
     async def load_image_bytes(self, image_url: str) -> bytes:
         if image_url.startswith("data:image/"):

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -77,6 +77,7 @@ export function StudioView() {
   const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
   const activeStudioTool = useStudioStore((s) => s.activeStudioTool);
   const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
+  const uiRefreshNonce = useStudioStore((s) => s.uiRefreshNonce);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
 
   const [tierFilter, setTierFilter] = useState<'all' | CostTier>('all');
@@ -104,6 +105,11 @@ export function StudioView() {
     [...nodes].reverse().find((n) => n.status === 'completed') ??
     nodes[nodes.length - 1] ??
     null;
+
+  // Clear stale live tool preview whenever selected step, tool mode, or UI refresh changes
+  useEffect(() => {
+    setToolPreviewUrl(null);
+  }, [selectedNode?.id, activeStudioTool, uiRefreshNonce]);
 
   const parentNode = composer.parentNodeId
     ? nodes.find((n) => n.id === composer.parentNodeId) ?? null
@@ -186,6 +192,7 @@ export function StudioView() {
         selectedNode &&
         (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id) ? (
           <StudioToolDrawer
+            key={`${selectedNode.id}_${uiRefreshNonce}`}
             selectedNode={selectedNode}
             onPreviewChange={setToolPreviewUrl}
             onTriggerUpload={() => fileInputRef.current?.click()}

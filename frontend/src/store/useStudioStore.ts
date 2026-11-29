@@ -16,6 +16,7 @@ import type {
   ViewMode,
 } from '../types/studio';
 import {
+  clearImageCache,
   DEFAULT_ADD_TEXT_STYLED,
   DEFAULT_BLEND,
   DEFAULT_BLUR,
@@ -36,6 +37,8 @@ interface ComposerState {
 interface StudioStore {
   initialized: boolean;
   loadingInit: boolean;
+  isRefreshingUi: boolean;
+  uiRefreshNonce: number;
   isGenerating: boolean;
   generatingNodeIds: string[];
   errorBanner: string | null;
@@ -55,6 +58,7 @@ interface StudioStore {
   composer: ComposerState;
 
   initialize: () => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
   refreshKeyStatus: () => Promise<void>;
   refreshBudget: () => Promise<void>;
   saveCustomApiKey: (key: string) => Promise<void>;
@@ -187,6 +191,8 @@ const DEFAULT_COMPOSER: ComposerState = {
 export const useStudioStore = create<StudioStore>((set, get) => ({
   initialized: false,
   loadingInit: false,
+  isRefreshingUi: false,
+  uiRefreshNonce: 0,
   isGenerating: false,
   generatingNodeIds: [],
   errorBanner: null,
@@ -255,6 +261,68 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     } catch (err) {
       set({
         errorBanner: err instanceof Error ? err.message : 'Could not refresh API key status.',
+      });
+    }
+  },
+
+  refreshWorkspace: async () => {
+    const current = get();
+    if (current.isRefreshingUi) return;
+    const currentSessionId = current.activeSession?.id ?? null;
+    const preservedSelectedId = current.activeSession?.selected_node_id ?? null;
+
+    set({ isRefreshingUi: true, errorBanner: null });
+    clearImageCache();
+
+    try {
+      const [keyStatus, models, sessions, budget] = await Promise.all([
+        studioApi.getConfig(),
+        studioApi.listModels(),
+        studioApi.listSessions(),
+        studioApi.getBudget().catch(() => null),
+      ]);
+
+      const targetSessionId = currentSessionId ?? sessions[0]?.id ?? null;
+      let freshSession: SessionGraph | null = null;
+      if (targetSessionId) {
+        freshSession = await studioApi.getSession(targetSessionId);
+      }
+
+      let nextStudioTool: StudioToolPanel = 'none';
+      if (freshSession) {
+        if (preservedSelectedId && freshSession.nodes.some((n) => n.id === preservedSelectedId)) {
+          freshSession = { ...freshSession, selected_node_id: preservedSelectedId };
+        }
+        const activeNode = freshSession.nodes.find(
+          (n) => n.id === freshSession?.selected_node_id,
+        );
+        const editableToolOps: StudioToolPanel[] = [
+          'color_correct',
+          'blur',
+          'add_text_styled',
+          'transform',
+          'blend',
+          'remove_bg',
+        ];
+        if (activeNode && editableToolOps.includes(activeNode.operation as StudioToolPanel)) {
+          nextStudioTool = activeNode.operation as StudioToolPanel;
+        }
+      }
+
+      set((state) => ({
+        isRefreshingUi: false,
+        uiRefreshNonce: state.uiRefreshNonce + 1,
+        keyStatus,
+        models,
+        sessions,
+        budget: budget ?? state.budget,
+        activeSession: freshSession,
+        activeStudioTool: nextStudioTool,
+      }));
+    } catch (err) {
+      set({
+        isRefreshingUi: false,
+        errorBanner: err instanceof Error ? err.message : 'Failed to refresh workspace.',
       });
     }
   },
