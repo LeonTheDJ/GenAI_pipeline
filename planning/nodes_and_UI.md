@@ -52,9 +52,9 @@ This document defines the functional node architecture, data contracts, executio
 ---
 
 ### 1.4 Color Correct Node
-- **Inputs:**
-  - `image` (`Image (RGBA)`): Source image.
-  - `mask` (`Mask (Grayscale)`, optional): Restricts adjustment to unmasked regions.
+- **Inputs (1 Wire per Handle):**
+  - `image` (`Image (RGBA)`): Source image (singular dot).
+  - `mask` (`Mask (Grayscale)`, optional): Restricts adjustment to unmasked regions (singular dot).
 - **Parameters:**
   - `hue` (`number [-180, 180]`, default: 0): Hue rotation.
   - `saturation` (`number [0.0, 2.0]`, default: 1.0): Color intensity.
@@ -63,37 +63,79 @@ This document defines the functional node architecture, data contracts, executio
 - **Outputs:**
   - `image` (`Image (RGBA)`): Color-graded image.
 - **Execution Engine:**
-  - **Client-Side (HTML5 Canvas 2D / WebGL Shader):** Real-time 60fps slider updates, 0ms backend latency, 0.00€ API cost. Baked to server storage only when committed to history or downloaded.
+  - **Client-Side (HTML5 Canvas 2D):** Real-time 60fps slider updates, 0ms backend latency, 0.00€ API cost. Baked to server storage only when committed to history or downloaded.
 - **Studio (Non-Node) UI Implementation:**
-  - "Adjust & Grade" side panel with real-time sliders.
-  - **Bidirectional Sync:** Adjusting sliders in Studio creates and wires a `Color Correct Node` downstream of the active generation.
+  - "Color Correct" panel in the Left Sidebar with real-time sliders and optional mask selector.
+  - **Bidirectional Sync:** Committing in Studio creates and wires a `Color Correct Node` downstream of the active generation.
 
 ---
 
-### 1.5 Remove Background Node
+### 1.5 Blur Node
+- **Inputs (1 Wire per Handle):**
+  - `image` (`Image (RGBA)`): Source image (singular dot).
+  - `mask` (`Mask (Grayscale)`, optional): Restricts blur intensity to masked/unmasked regions (singular dot).
+- **Parameters:**
+  - `radius` (`number [0, 50]`, default: 8): Gaussian blur radius in pixels.
+  - `invert_mask` (`boolean`, default: false): Invert mask application (e.g., blur background while keeping subject sharp).
+- **Outputs:**
+  - `image` (`Image (RGBA)`): Blurred image.
+- **Execution Engine:**
+  - **Client-Side (HTML5 Canvas 2D):** Real-time 60fps `ctx.filter = blur(...)` compositing with optional Red-channel mask blending (`0.00€` API cost).
+- **Studio (Non-Node) UI Implementation:**
+  - "Blur" panel in the Left Sidebar with blur radius slider, mask selector, and invert-mask toggle.
+  - **Bidirectional Sync:** Committing in Studio creates and wires a `Blur Node` downstream of the active node (and wires the selected mask if any).
+
+---
+
+### 1.6 Add Text Styled Node
+- **Inputs (1 Wire per Handle):**
+  - `image` (`Image (RGBA)`): Base image (used to match exact output aspect ratio and pixel dimensions; singular dot).
+  - `text` (`string`, optional): Optional upstream `Text (Prompt)` connection (singular dot).
+- **Parameters:**
+  - `text` (`string`): Display text content.
+  - `color` (`string`, default: `#FFFFFF`): Hex text fill color.
+  - `font_family` (`enum`): `Archivo`, `Sans-Serif`, `Serif`, `Monospace`, `Display (Impact)`.
+  - `font_weight` (`enum`: `400`, `500`, `600`, `700`, `800`): Numeric font weight.
+  - `bold` (`boolean`, default: false): Bold toggle.
+  - `italic` (`boolean`, default: false): Italic toggle.
+  - `scale` (`float [0.2, 4.0]`, default: 1.0): Text scale / size multiplier relative to image width.
+  - `position_x` (`number [-50, 50]`, default: 0): Horizontal offset percentage.
+  - `position_y` (`number [-50, 50]`, default: 0): Vertical offset percentage.
+  - `align` (`enum`: `left`, `center`, `right`, default: `center`): Text alignment within its container.
+- **Outputs:**
+  - `image` (`Image (RGBA)`): Composite image matching the input image's aspect ratio with the styled text rendered on top.
+- **Execution Engine:**
+  - **Client-Side (HTML5 Canvas 2D):** Real-time 60fps typography rendering over the base image (`0.00€` API cost).
+- **Studio (Non-Node) UI Implementation:**
+  - "Add Text" panel in the Left Sidebar with live stage preview, font/color/weight/bold/italic controls, alignment (`left` / `center` / `right`), position & scale sliders, and "Apply & Commit Text Node".
+
+---
+
+### 1.7 Remove Background Node
 - **Inputs:**
-  - `image` (`Image (RGBA)`): Input image containing a salient subject.
+  - `image` (`Image (RGBA)`): Input image containing a salient subject (singular dot).
+- **Parameters:**
+  - `model_id` (`enum`, default: `fal-ai/birefnet`):
+    - `fal-ai/birefnet` (~0.001€ — Fast & sharp default)
+    - `fal-ai/birefnet/v2` (~0.002€ — Fine hair & fur edges)
+    - `fal-ai/bria/background/remove` (~0.018€ — Commercial studio cutout)
 - **Outputs:**
   - `cutout_image` (`Image (RGBA)`): Foreground subject with transparent alpha channel.
   - `mask` (`Mask (Grayscale)`): Binary/gradient alpha matte of the segmented subject.
 - **Execution Engine:**
-  - **Local FastAPI Endpoint via Python `rembg` (U2Net/BiRefNet):**
-    - 100% Free: **0.00€ API spend**, conserving the entire 30€ budget for generative models.
-    - Fast local execution (~1-2 seconds on CPU/GPU).
-    - Executed on-demand via an explicit "Run" button.
+  - **Budget-Tier `fal.ai` Segmentation + Local Alpha Mask Extraction:** Runs on-demand via **"Apply & Commit Remove Bg"** (Studio) or **"Run"** (Canvas) and logs exact spend in the budget ledger.
 - **Studio (Non-Node) UI Implementation:**
-  - "Remove Background" action button in the image detail drawer. Displays a split preview of the cutout and isolated mask.
-  - **Bidirectional Sync:** Triggering background removal in Studio instantiates a `Remove Background Node` wired to the active generation card.
+  - "Remove Bg" panel in the Left Sidebar with pre-selected `BiRefNet` model, expandable **Advanced Options** for choosing an alternative AI model, and an explicit **"Apply & Commit Remove Bg"** button.
 
 ---
 
-### 1.6 Blend Images Node
-- **Inputs (2 Singular Slots):**
-  - `image_1` (`Image (RGBA)`): Bild 1 — Bottom background layer (singular input; dropping a new wire replaces the existing one).
-  - `image_2` (`Image (RGBA)`): Bild 2 — Top overlay layer (singular input; dropping a new wire replaces the existing one).
-- **Connection Multiplicity & Shortcuts Rule:**
-  - `Blend Images` is the **only** node with 2 input ports (`image_1` and `image_2`).
-  - **All other nodes** (`Color Correct`, `Transform`, `Remove Background`, `Generation Card`) accept strictly **1 single incoming connection** (`input`) and automatically disconnect any existing wire when a new connection is dropped.
+### 1.8 Blend Images Node
+- **Inputs (1 Wire per Handle):**
+  - `image_1` (`Image (RGBA)`): Bild 1 — Bottom background layer (singular dot).
+  - `image_2` (`Image (RGBA)`): Bild 2 — Top overlay layer (singular dot).
+- **Per-Handle Connection Rule & Shortcuts:**
+  - **Every input dot (handle) across all nodes accepts strictly 1 wire.** Dropping a new wire onto an already-occupied input dot automatically disconnects and replaces the existing wire on that specific dot.
+  - Nodes may expose multiple distinct input dots (e.g., `image` + `mask` on `Blur` and `Color Correct`; `image` + `text` on `Add Text Styled`; `image_1` + `image_2` on `Blend Images`).
   - Selecting any wire or node on the canvas and pressing `Delete` or `Backspace` deletes it immediately (alongside the trash-bin icon on nodes).
 - **Parameters:**
   - `blend_mode` (`enum`: `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`): Compositing blend formula.
@@ -103,12 +145,11 @@ This document defines the functional node architecture, data contracts, executio
 - **Execution Engine:**
   - **Client-Side Canvas Compositing:** Uses standard HTML5 Canvas `globalCompositeOperation` and pixel manipulation for instant real-time feedback.
 - **Studio (Non-Node) UI Implementation:**
-  - "Composite / Blend" panel in the side drawer allowing selection of a second asset, blend mode dropdown, opacity slider, and transform controls.
-  - **Bidirectional Sync:** Assembling a composite in Studio wires `base_image`, `layer_image`, and optional `mask` into a `Blend Images Node` on the Canvas.
+  - "Blend Images" panel in the Left Sidebar allowing selection of a second asset, blend mode dropdown, opacity slider, and transform controls.
 
 ---
 
-### 1.7 Generation Card Node
+### 1.9 Generation Card Node
 - **Inputs:**
   - `prompt` (`string`, wired from `Text Node` or internal input).
   - `negative_prompt` (`string`, optional, wired from `Text Node`).

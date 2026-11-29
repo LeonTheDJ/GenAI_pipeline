@@ -250,7 +250,7 @@ export function StudioToolDrawer({
   };
 
   return (
-    <div className="border-b border-brand-border bg-brand-mintSoft/40 p-4 space-y-3">
+    <div className="flex-1 overflow-y-auto bg-white p-5 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded bg-brand-mint text-brand-petrol">

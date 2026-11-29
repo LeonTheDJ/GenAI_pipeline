@@ -8,10 +8,10 @@ import {
   GitBranch,
   ImagePlus,
   Loader2,
+  Plus,
   SlidersHorizontal,
   Sparkles,
   Upload,
-  Wand2,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
@@ -30,8 +30,17 @@ import { StudioToolDrawer } from './StudioToolDrawer';
 const FORMAT_OPTIONS: { value: AspectRatio; title: string; subtitle: string }[] = [
   { value: '1:1', title: '1:1', subtitle: 'Post' },
   { value: '4:5', title: '4:5', subtitle: 'Feed' },
+  { value: '3:4', title: '3:4', subtitle: 'Portrait' },
   { value: '9:16', title: '9:16', subtitle: 'Story' },
   { value: '16:9', title: '16:9', subtitle: 'Banner' },
+];
+
+const KONTEXT_STYLE_CHIPS = [
+  'Transform into a comic book illustration',
+  'Restyle as an oil painting',
+  'Restyle as a watercolor illustration',
+  'Make it photorealistic studio photography',
+  'Restyle as a clean 3D product render',
 ];
 
 const STARTER_BRIEFS = [
@@ -129,66 +138,113 @@ export function StudioView() {
         }}
       />
 
-      {/* LEFT SIDEBAR: Guided Prompt, Model & Format Composer */}
+      {/* LEFT SIDEBAR: Guided Prompt, Model & Format Composer OR Active Tool Settings */}
       <aside className="flex w-[350px] shrink-0 flex-col border-r border-brand-border bg-white">
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* Parent Iteration Context Banner (#CBFCE9 mint) */}
-          {parentNode ? (
-            <div className="rounded-btn border border-brand-petrol bg-brand-mint px-3.5 py-2.5 text-xs text-brand-ink">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-brand-petrol">
-                  Iterating on Step #{parentNode.step_index} ({composer.operation.toUpperCase()})
-                </span>
-                <button
-                  type="button"
-                  onClick={clearParentIteration}
-                  aria-label="Detach parent image"
-                  className="rounded p-0.5 text-brand-ink/70 hover:bg-black/10 hover:text-brand-ink"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="mt-2 flex items-center gap-2.5">
-                {parentNode.image_url ? (
-                  <img
-                    src={parentNode.image_url}
-                    alt={parentNode.label}
-                    className="h-10 w-10 rounded object-cover border border-brand-petrol/30 bg-white"
-                  />
-                ) : null}
-                <p className="line-clamp-2 text-[11px] text-brand-ink/85">
-                  {parentNode.prompt || parentNode.label}
-                </p>
-              </div>
-            </div>
-          ) : null}
+        {/* Compact Top Bar with "Prompt New Image" action */}
+        <div className="flex items-center justify-between border-b border-brand-border px-4 py-2.5">
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
+            {activeStudioTool !== 'none' && selectedNode?.image_url
+              ? 'Tool Settings'
+              : composer.operation === 'edit'
+                ? 'Refine / Restyle (Kontext)'
+                : composer.operation === 'variation'
+                  ? 'Image Variation'
+                  : 'Image Generator'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveStudioTool('none');
+              setToolPreviewUrl(null);
+              clearParentIteration();
+            }}
+            className="inline-flex items-center gap-1 rounded-btn border border-brand-petrol/40 bg-brand-mintSoft px-2.5 py-1 text-[11px] font-bold text-brand-petrol transition hover:bg-brand-mint"
+          >
+            <Plus className="h-3 w-3" />
+            <span>Prompt New Image</span>
+          </button>
+        </div>
 
-          {/* Prompt Composer */}
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="studio-prompt-input" className="text-sm font-bold text-brand-ink">
-                {promptLabel}
-              </label>
-              <span className="text-[11px] text-brand-subtle">Ctrl + Enter</span>
-            </div>
-            <textarea
-              id="studio-prompt-input"
-              rows={4}
-              value={composer.prompt}
-              onChange={(e) => updateComposer({ prompt: e.target.value })}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  void submitStudioGeneration();
-                }
-              }}
-              placeholder={
-                composer.operation === 'edit'
-                  ? 'e.g., Change the background to dark slate marble and add warm golden rim light...'
-                  : 'Describe your campaign scene, subject, lighting, and mood...'
-              }
-              className="mt-1.5 w-full resize-none rounded-btn border border-brand-border bg-white p-3 text-sm leading-relaxed text-brand-ink placeholder:text-brand-subtle focus:border-brand-petrol focus:outline-none focus:ring-1 focus:ring-brand-petrol"
-            />
+        {activeStudioTool !== 'none' && selectedNode?.image_url ? (
+          <StudioToolDrawer
+            selectedNode={selectedNode}
+            onPreviewChange={setToolPreviewUrl}
+            onTriggerUpload={() => fileInputRef.current?.click()}
+          />
+        ) : (
+          <>
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Parent Iteration Context Banner (#CBFCE9 mint) */}
+              {parentNode ? (
+                <div className="rounded-btn border border-brand-petrol bg-brand-mint px-3.5 py-2.5 text-xs text-brand-ink">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-brand-petrol">
+                      Iterating on Step #{parentNode.step_index} ({composer.operation.toUpperCase()})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearParentIteration}
+                      aria-label="Detach parent image"
+                      className="rounded p-0.5 text-brand-ink/70 hover:bg-black/10 hover:text-brand-ink"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-2 flex items-center gap-2.5">
+                    {parentNode.image_url ? (
+                      <img
+                        src={parentNode.image_url}
+                        alt={parentNode.label}
+                        className="h-10 w-10 rounded object-cover border border-brand-petrol/30 bg-white"
+                      />
+                    ) : null}
+                    <p className="line-clamp-2 text-[11px] text-brand-ink/85">
+                      {parentNode.prompt || parentNode.label}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Prompt Composer */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="studio-prompt-input" className="text-sm font-bold text-brand-ink">
+                    {promptLabel}
+                  </label>
+                  <span className="text-[11px] text-brand-subtle">Ctrl + Enter</span>
+                </div>
+                <textarea
+                  id="studio-prompt-input"
+                  rows={4}
+                  value={composer.prompt}
+                  onChange={(e) => updateComposer({ prompt: e.target.value })}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      void submitStudioGeneration();
+                    }
+                  }}
+                  placeholder={
+                    composer.operation === 'edit'
+                      ? 'e.g., Change the background to dark slate marble, or restyle as an oil painting...'
+                      : 'Describe your campaign scene, subject, lighting, and mood...'
+                  }
+                  className="mt-1.5 w-full resize-none rounded-btn border border-brand-border bg-white p-3 text-sm leading-relaxed text-brand-ink placeholder:text-brand-subtle focus:border-brand-petrol focus:outline-none focus:ring-1 focus:ring-brand-petrol"
+                />
+                {composer.operation === 'edit' && composer.modelId === 'flux-kontext' ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {KONTEXT_STYLE_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => updateComposer({ prompt: chip })}
+                        className="rounded-full border border-brand-border bg-brand-canvas px-2.5 py-1 text-[10px] font-semibold text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft"
+                      >
+                        {chip.replace('Transform into a ', '').replace('Restyle as an ', '').replace('Restyle as a ', '').replace('Make it ', '')}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
             {latestPrompts.length > 0 && (
               <div className="mt-1.5 flex items-center gap-1.5">
                 <TextPromptIcon size={14} className="shrink-0 text-brand-petrol" />
@@ -415,7 +471,7 @@ export function StudioView() {
                 </span>
               ) : null}
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-2">
+            <div className="mt-2 grid grid-cols-5 gap-1.5">
               {FORMAT_OPTIONS.map((fmt) => {
                 const active = composer.aspectRatio === fmt.value;
                 return (
@@ -440,27 +496,29 @@ export function StudioView() {
           </div>
         </div>
 
-        {/* Sticky Primary Action Footer */}
-        <div className="border-t border-brand-border bg-white p-4">
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={() => void submitStudioGeneration()}
-            className="flex w-full items-center justify-center gap-2 rounded-btn bg-brand-cta px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-ctaHover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Generating on fal.ai...</span>
-              </>
-            ) : (
-              <>
-                <ArrowRight className="h-4 w-4" />
-                <span>{ctaLabel}</span>
-              </>
-            )}
-          </button>
-        </div>
+            {/* Sticky Primary Action Footer */}
+            <div className="border-t border-brand-border bg-white p-4">
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => void submitStudioGeneration()}
+                className="flex w-full items-center justify-center gap-2 rounded-btn bg-brand-cta px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-ctaHover disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Generating on fal.ai...</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowRight className="h-4 w-4" />
+                    <span>{ctaLabel}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </>
+        )}
       </aside>
 
       {/* CENTER HERO STAGE & ITERATIVE TOOLBAR */}
@@ -607,29 +665,26 @@ export function StudioView() {
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => prepareIterationFromNode(selectedNode, 'edit')}
+                  onClick={() => {
+                    setToolPreviewUrl(null);
+                    prepareIterationFromNode(selectedNode, 'edit');
+                  }}
                   className="inline-flex items-center gap-2 rounded-btn bg-brand-cta px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-ctaHover"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
-                  <span>Refine Scene (Kontext)</span>
+                  <span>Refine / Restyle (Kontext)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => prepareIterationFromNode(selectedNode, 'variation')}
+                  onClick={() => {
+                    setToolPreviewUrl(null);
+                    prepareIterationFromNode(selectedNode, 'variation');
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-btn border border-brand-petrol bg-brand-mintSoft px-3.5 py-2.5 text-xs font-bold text-brand-petrol transition hover:bg-brand-mint"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>Budget Img2Img Variation (~0.0015€)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => prepareIterationFromNode(selectedNode, 'restyle')}
-                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol"
-                >
-                  <Wand2 className="h-3.5 w-3.5 text-brand-petrol" />
-                  <span>Restyle with Another Model</span>
                 </button>
 
                 <button
@@ -762,15 +817,8 @@ export function StudioView() {
         )}
       </main>
 
-      {/* RIGHT SIDEBAR: Active Tool Drawer & Session Generation History */}
+      {/* RIGHT SIDEBAR: Session Generation History */}
       <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
-        {selectedNode && selectedNode.image_url ? (
-          <StudioToolDrawer
-            selectedNode={selectedNode}
-            onPreviewChange={setToolPreviewUrl}
-            onTriggerUpload={() => fileInputRef.current?.click()}
-          />
-        ) : null}
 
         <div className="flex items-center justify-between border-b border-brand-border px-4 py-3.5">
           <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
