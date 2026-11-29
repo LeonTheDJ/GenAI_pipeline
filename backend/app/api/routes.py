@@ -3,7 +3,11 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel
-from app.adapters.birefnet_rembg import BIREFNET_ESTIMATED_COST_EUR, remove_background_fal
+from app.adapters.birefnet_rembg import (
+    DEFAULT_REMOVE_BG_MODEL,
+    REMOVE_BG_MODELS,
+    remove_background_fal,
+)
 from app.adapters.registry import model_registry
 from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
 from app.schemas.generation import (
@@ -29,7 +33,16 @@ from app.services.storage import ACTIVE_RUNNING_NODES, session_storage, utc_now_
 
 router = APIRouter(prefix="/api")
 
-UTILITY_OPERATIONS = {"upload", "text", "color_correct", "transform", "remove_bg", "blend"}
+UTILITY_OPERATIONS = {
+    "upload",
+    "text",
+    "add_text_styled",
+    "color_correct",
+    "blur",
+    "transform",
+    "remove_bg",
+    "blend",
+}
 
 
 class KeyVerifyRequest(BaseModel):
@@ -43,7 +56,9 @@ def _operation_title(operation: str) -> str:
         "variation": "Style Variation",
         "upload": "Load Image",
         "text": "Text Prompt",
+        "add_text_styled": "Add Text Styled",
         "color_correct": "Color Correct",
+        "blur": "Blur",
         "transform": "Transform",
         "remove_bg": "Remove Background",
         "blend": "Blend Images",
@@ -153,7 +168,12 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
             step_index=step_idx,
             label=f"Step {step_idx} • {_operation_title(req.operation)}",
             operation=req.operation,
-            status="completed" if (req.operation in {"text", "color_correct", "transform", "blend"} and (image_url or req.operation == "text")) else "draft",
+            status="completed"
+            if (
+                req.operation in {"text", "add_text_styled", "color_correct", "blur", "transform", "blend"}
+                and (image_url or req.operation == "text")
+            )
+            else "draft",
             model_id="local-tool",
             model_name=_operation_title(req.operation),
             provider="Local Client / CPU",
@@ -490,11 +510,12 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
     )
     source_node = next((n for n in session.nodes if n.id == req.source), None)
     target_node = next((n for n in session.nodes if n.id == req.target), None)
+    is_primary_image_handle = req.target_handle in (None, "input", "image", "image_1", "base_image")
     if (
         target_node
         and source_node
         and source_node.operation != "text"
-        and (target_node.operation != "blend" or req.target_handle in (None, "image_1", "input"))
+        and is_primary_image_handle
     ):
         input_changed = target_node.parent_node_id != req.source
         target_node.parent_node_id = req.source
@@ -528,6 +549,14 @@ async def tool_remove_background(
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
 
+    model_id = req.model_id or DEFAULT_REMOVE_BG_MODEL
+    model_spec = REMOVE_BG_MODELS.get(model_id)
+    if not model_spec:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported background removal model '{model_id}'.",
+        )
+
     source_node = next((n for n in session.nodes if n.id == req.source_node_id), None)
     if not source_node or not source_node.image_url:
         raise HTTPException(
@@ -551,11 +580,11 @@ async def tool_remove_background(
         target_node = existing_node
         target_node.parent_node_id = source_node.id
         target_node.source_image_url = source_node.image_url
-        target_node.model_id = "birefnet-rembg"
-        target_node.model_name = "BiRefNet Remove BG"
+        target_node.model_id = model_id
+        target_node.model_name = model_spec["name"]
         target_node.provider = "fal.ai"
-        target_node.cost_tier = "budget"
-        target_node.estimated_cost_eur = BIREFNET_ESTIMATED_COST_EUR
+        target_node.cost_tier = "budget" if model_spec["cost_eur"] <= 0.005 else "studio"
+        target_node.estimated_cost_eur = float(model_spec["cost_eur"])
         target_node.status = "running"
         target_node.error_message = None
     else:
@@ -570,11 +599,11 @@ async def tool_remove_background(
             label=f"Step {step_idx} • Remove Background",
             operation="remove_bg",
             status="running",
-            model_id="birefnet-rembg",
-            model_name="BiRefNet Remove BG",
+            model_id=model_id,
+            model_name=model_spec["name"],
             provider="fal.ai",
-            cost_tier="budget",
-            estimated_cost_eur=BIREFNET_ESTIMATED_COST_EUR,
+            cost_tier="budget" if model_spec["cost_eur"] <= 0.005 else "studio",
+            estimated_cost_eur=float(model_spec["cost_eur"]),
             prompt="Salient background extraction",
             aspect_ratio=source_node.aspect_ratio,
             effective_aspect_ratio=source_node.effective_aspect_ratio,
@@ -591,8 +620,8 @@ async def tool_remove_background(
     start_ts = time.perf_counter()
     ACTIVE_RUNNING_NODES.add(target_node.id)
     try:
-        cutout_bytes, mask_bytes, width, height, remote_url = await remove_background_fal(
-            resolved_source_for_fal, api_key
+        cutout_bytes, mask_bytes, width, height, remote_url, _ = await remove_background_fal(
+            resolved_source_for_fal, api_key, model_id=model_id
         )
         cutout_url = session_storage.save_raw_asset(cutout_bytes, f"{target_node.id}_cutout.png")
         mask_url = session_storage.save_raw_asset(mask_bytes, f"{target_node.id}_mask.png")

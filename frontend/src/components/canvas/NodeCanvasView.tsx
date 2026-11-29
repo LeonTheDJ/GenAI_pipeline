@@ -17,7 +17,9 @@ import { LayoutGrid, Maximize2, Minus, Plus } from 'lucide-react';
 import { studioApi } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
+  AddTextStyledIcon,
   BlendImagesIcon,
+  BlurIcon,
   ColorCorrectIcon,
   LoadImageIcon,
   RemoveBgIcon,
@@ -38,7 +40,9 @@ type CanvasFlowNode = GenerationCardFlowNode | ModularToolFlowNode;
 const MODULAR_OPS = new Set([
   'upload',
   'text',
+  'add_text_styled',
   'color_correct',
+  'blur',
   'transform',
   'remove_bg',
   'blend',
@@ -101,15 +105,33 @@ function NodeCanvasInner() {
     const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
 
     return activeSession.edges.map((e) => {
+      const sourceNode = nodeMap.get(e.source);
       const targetNode = nodeMap.get(e.target);
-      const isBlend = targetNode?.operation === 'blend';
+      const sourceOp = sourceNode?.operation;
+      const targetOp = targetNode?.operation;
+
+      let normalizedSourceHandle: string | undefined = undefined;
+      if (sourceOp && MODULAR_OPS.has(sourceOp)) {
+        if (sourceOp === 'text') {
+          normalizedSourceHandle = 'text';
+        } else if (sourceOp === 'remove_bg' && e.source_handle === 'mask') {
+          normalizedSourceHandle = 'mask';
+        } else {
+          normalizedSourceHandle = 'image';
+        }
+      }
+
       let normalizedTargetHandle = 'input';
-      if (isBlend) {
+      if (targetOp === 'blend') {
         if (e.target_handle === 'image_2' || e.target_handle === 'layer_image') {
           normalizedTargetHandle = 'image_2';
         } else {
           normalizedTargetHandle = 'image_1';
         }
+      } else if (targetOp === 'blur' || targetOp === 'color_correct') {
+        normalizedTargetHandle = e.target_handle === 'mask' ? 'mask' : 'image';
+      } else if (targetOp === 'add_text_styled') {
+        normalizedTargetHandle = e.target_handle === 'text' ? 'text' : 'image';
       }
 
       const isEdgeSelected = selectedEdgeIds.has(e.id);
@@ -119,7 +141,7 @@ function NodeCanvasInner() {
         id: e.id,
         source: e.source,
         target: e.target,
-        sourceHandle: e.source_handle ?? undefined,
+        sourceHandle: normalizedSourceHandle,
         targetHandle: normalizedTargetHandle,
         selected: isEdgeSelected,
         selectable: true,
@@ -308,7 +330,7 @@ function NodeCanvasInner() {
             })
           }
           className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
-          title="Remove Background Node (Local RemBG)"
+          title="Remove Background Node"
         >
           <RemoveBgIcon size={14} className="text-brand-petrol" />
           <span>Remove Bg</span>
@@ -318,7 +340,7 @@ function NodeCanvasInner() {
           onClick={() =>
             void addModularNode('color_correct', {
               parentNodeId: activeSession?.selected_node_id ?? null,
-              targetHandle: 'input',
+              targetHandle: 'image',
             })
           }
           className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
@@ -326,6 +348,34 @@ function NodeCanvasInner() {
         >
           <ColorCorrectIcon size={14} className="text-brand-petrol" />
           <span>Color</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('blur', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'image',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Blur Node"
+        >
+          <BlurIcon size={14} className="text-brand-petrol" />
+          <span>Blur</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void addModularNode('add_text_styled', {
+              parentNodeId: activeSession?.selected_node_id ?? null,
+              targetHandle: 'image',
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand-mintSoft"
+          title="Add Text Styled Node"
+        >
+          <AddTextStyledIcon size={14} className="text-brand-petrol" />
+          <span>Add Text</span>
         </button>
         <button
           type="button"
@@ -386,8 +436,8 @@ function NodeCanvasInner() {
         nodesFocusable
         fitView
         fitViewOptions={{ padding: 0.22 }}
-        minZoom={0.25}
-        maxZoom={1.6}
+        minZoom={0.15}
+        maxZoom={4}
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#C6CECD" />

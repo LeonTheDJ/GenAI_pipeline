@@ -254,6 +254,7 @@ export const studioApi = {
     sourceNodeId: string,
     nodeId?: string | null,
     position?: NodePosition | null,
+    modelId?: string,
   ): Promise<GenerationResponse> => {
     const resp = await fetchWithTimeout(
       `${API_BASE}/api/tools/remove-background`,
@@ -264,6 +265,7 @@ export const studioApi = {
           session_id: sessionId,
           source_node_id: sourceNodeId,
           node_id: nodeId ?? null,
+          model_id: modelId ?? 'fal-ai/birefnet',
           position: position ?? null,
         }),
       },

@@ -18,7 +18,9 @@ import { useStudioStore } from '../../store/useStudioStore';
 import type { AspectRatio, CostTier } from '../../types/studio';
 import { CopilotSlot } from '../copilot/CopilotSlot';
 import {
+  AddTextStyledIcon,
   BlendImagesIcon,
+  BlurIcon,
   ColorCorrectIcon,
   LoadImageIcon,
   RemoveBgIcon,
@@ -67,7 +69,6 @@ export function StudioView() {
   const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
   const activeStudioTool = useStudioStore((s) => s.activeStudioTool);
   const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
-  const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
 
   const [tierFilter, setTierFilter] = useState<'all' | CostTier>('all');
@@ -143,8 +144,11 @@ export function StudioView() {
         {/* Compact Top Bar with "Prompt New Image" action */}
         <div className="flex items-center justify-between border-b border-brand-border px-4 py-2.5">
           <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
-            {activeStudioTool !== 'none' && selectedNode?.image_url
-              ? 'Tool Settings'
+            {activeStudioTool !== 'none' &&
+            (selectedNode?.image_url || selectedNode?.source_image_url || selectedNode?.parent_node_id)
+              ? selectedNode?.operation === activeStudioTool
+                ? `Edit Step #${selectedNode.step_index}`
+                : 'Tool Settings'
               : composer.operation === 'edit'
                 ? 'Refine / Restyle (Kontext)'
                 : composer.operation === 'variation'
@@ -165,7 +169,9 @@ export function StudioView() {
           </button>
         </div>
 
-        {activeStudioTool !== 'none' && selectedNode?.image_url ? (
+        {activeStudioTool !== 'none' &&
+        selectedNode &&
+        (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id) ? (
           <StudioToolDrawer
             selectedNode={selectedNode}
             onPreviewChange={setToolPreviewUrl}
@@ -716,8 +722,14 @@ export function StudioView() {
                 <button
                   type="button"
                   disabled={isGenerating}
-                  onClick={() => void runRemoveBackground(selectedNode.id)}
-                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3.5 py-2.5 text-xs font-bold text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:opacity-50"
+                  onClick={() =>
+                    setActiveStudioTool(activeStudioTool === 'remove_bg' ? 'none' : 'remove_bg')
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                    activeStudioTool === 'remove_bg'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
                 >
                   <RemoveBgIcon size={15} className="text-brand-petrol" />
                   <span>Remove Bg</span>
@@ -738,6 +750,38 @@ export function StudioView() {
                 >
                   <ColorCorrectIcon size={15} className="text-brand-petrol" />
                   <span>Color Correct</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStudioTool(activeStudioTool === 'blur' ? 'none' : 'blur')
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition ${
+                    activeStudioTool === 'blur'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
+                >
+                  <BlurIcon size={15} className="text-brand-petrol" />
+                  <span>Blur</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStudioTool(
+                      activeStudioTool === 'add_text_styled' ? 'none' : 'add_text_styled',
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition ${
+                    activeStudioTool === 'add_text_styled'
+                      ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+                      : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+                  }`}
+                >
+                  <AddTextStyledIcon size={15} className="text-brand-petrol" />
+                  <span>Add Text</span>
                 </button>
 
                 <button
@@ -890,7 +934,9 @@ export function StudioView() {
                             variation: 'Variation',
                             upload: 'Load Image',
                             text: 'Text Prompt',
+                            add_text_styled: 'Add Text Styled',
                             color_correct: 'Color Correct',
+                            blur: 'Blur',
                             transform: 'Transform',
                             remove_bg: 'Remove Bg',
                             blend: 'Blend Images',

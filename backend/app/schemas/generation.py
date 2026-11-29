@@ -8,7 +8,9 @@ NodeOperation = Literal[
     "variation",
     "upload",
     "text",
+    "add_text_styled",
     "color_correct",
+    "blur",
     "transform",
     "remove_bg",
     "blend",
@@ -125,6 +127,7 @@ class RemoveBgRequest(BaseModel):
     session_id: str
     source_node_id: str
     node_id: Optional[str] = None
+    model_id: str = "fal-ai/birefnet"
     position: Optional[NodePosition] = None
 
 

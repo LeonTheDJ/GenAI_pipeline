@@ -4,13 +4,45 @@ export type NodeOperation =
   | OperationMode
   | 'upload'
   | 'text'
+  | 'add_text_styled'
   | 'color_correct'
+  | 'blur'
   | 'transform'
   | 'remove_bg'
   | 'blend';
 export type AspectRatio = '1:1' | '4:5' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ViewMode = 'studio' | 'canvas';
-export type StudioToolPanel = 'none' | 'remove_bg' | 'color_correct' | 'transform' | 'blend';
+export type StudioToolPanel =
+  | 'none'
+  | 'remove_bg'
+  | 'color_correct'
+  | 'blur'
+  | 'add_text_styled'
+  | 'transform'
+  | 'blend';
+
+export type RemoveBgModelId =
+  | 'fal-ai/birefnet'
+  | 'fal-ai/birefnet/v2'
+  | 'fal-ai/bria/background/remove';
+
+export interface BlurParams {
+  radius: number;      // 0 to 50 px
+  invertMask: boolean;
+}
+
+export interface AddTextStyledParams {
+  text: string;
+  color: string;
+  fontFamily: 'Archivo Variable, sans-serif' | 'sans-serif' | 'Georgia, serif' | 'Courier New, monospace' | 'Impact, sans-serif';
+  fontWeight: '400' | '500' | '600' | '700' | '800';
+  bold: boolean;
+  italic: boolean;
+  align: 'left' | 'center' | 'right';
+  scale: number;       // 0.2 to 4.0
+  positionX: number;   // -50 to 50 (%)
+  positionY: number;   // -50 to 50 (%)
+}
 
 export interface ColorCorrectParams {
   hue: number;        // -180 to 180

@@ -159,11 +159,60 @@ export const BlendImagesIcon: React.FC<IconProps> = ({ size = 18, className = ''
   </svg>
 );
 
+/**
+ * 7. Blur Node Icon
+ * Represents Gaussian blur softening with optional mask falloff.
+ */
+export const BlurIcon: React.FC<IconProps> = ({ size = 18, className = '', ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    {...props}
+  >
+    <circle cx="12" cy="12" r="3" />
+    <circle cx="12" cy="12" r="6.5" strokeDasharray="2 2.5" />
+    <circle cx="12" cy="12" r="10" strokeDasharray="1.5 3" strokeOpacity="0.7" />
+  </svg>
+);
+
+/**
+ * 8. Add Text Styled Node Icon
+ * Represents styled typography overlaid onto an image canvas.
+ */
+export const AddTextStyledIcon: React.FC<IconProps> = ({ size = 18, className = '', ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="3" width="18" height="18" rx="3" />
+    <path d="M7 8h10" />
+    <path d="M12 8v9" />
+    <path d="M9.5 17h5" />
+  </svg>
+);
+
 export const StudioToolIcons = {
   LoadImage: LoadImageIcon,
   TextPrompt: TextPromptIcon,
+  AddTextStyled: AddTextStyledIcon,
   RemoveBg: RemoveBgIcon,
   ColorCorrect: ColorCorrectIcon,
+  Blur: BlurIcon,
   Transform: TransformIcon,
   BlendImages: BlendImagesIcon,
 };

@@ -3,21 +3,30 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Check, Loader2, Play, Trash2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import type {
+  AddTextStyledParams,
   BlendParams,
+  BlurParams,
   ColorCorrectParams,
   GenerationNode,
+  RemoveBgModelId,
   TransformParams,
 } from '../../types/studio';
 import {
+  DEFAULT_ADD_TEXT_STYLED,
   DEFAULT_BLEND,
+  DEFAULT_BLUR,
   DEFAULT_COLOR_CORRECT,
   DEFAULT_TRANSFORM,
+  renderAddTextStyled,
   renderBlendImages,
+  renderBlur,
   renderColorCorrect,
   renderTransform,
 } from '../../utils/imageProcessing';
 import {
+  AddTextStyledIcon,
   BlendImagesIcon,
+  BlurIcon,
   ColorCorrectIcon,
   LoadImageIcon,
   RemoveBgIcon,
@@ -44,10 +53,17 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
   const [livePreview, setLivePreview] = useState<string | null>(record.image_url ?? null);
   const [showMaskPreview, setShowMaskPreview] = useState(false);
+  const [showRemBgAdvanced, setShowRemBgAdvanced] = useState(false);
+  const [remBgModel, setRemBgModel] = useState<RemoveBgModelId>(
+    (record.model_id as RemoveBgModelId) === 'fal-ai/birefnet/v2' ||
+      (record.model_id as RemoveBgModelId) === 'fal-ai/bria/background/remove'
+      ? (record.model_id as RemoveBgModelId)
+      : 'fal-ai/birefnet',
+  );
 
   const isRunning = record.status === 'running' || generatingNodeIds.includes(record.id);
 
-  // Resolve upstream connected images for this node from session edges
+  // Resolve upstream connected images/masks/text for this node from session edges
   const incomingEdges = (activeSession?.edges ?? []).filter((e) => e.target === record.id);
   const getUpstreamNode = (handleNames: (string | null | undefined)[]) => {
     const edge = incomingEdges.find((e) => handleNames.includes(e.target_handle));
@@ -61,12 +77,14 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
       ? activeSession?.nodes.find((n) => n.id === record.parent_node_id) ?? null
       : null);
   const layerUpstream = getUpstreamNode(['image_2', 'layer_image']);
+  const maskUpstream = getUpstreamNode(['mask']);
+  const textUpstream = getUpstreamNode(['text']);
 
   const primaryUrl = primaryUpstream?.image_url ?? record.source_image_url ?? null;
   const layerUrl = layerUpstream?.image_url ?? null;
-  const maskUrl = null;
+  const maskUrl = maskUpstream?.mask_url ?? maskUpstream?.image_url ?? null;
 
-  // Live 60fps Canvas computation for Color Correct, Transform, and Blend
+  // Live 60fps Canvas computation for Color Correct, Blur, Add Text Styled, Transform, and Blend
   useEffect(() => {
     let cancelled = false;
     const compute = async () => {
@@ -76,6 +94,22 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           ...(record.tool_params as Partial<ColorCorrectParams>),
         };
         const out = await renderColorCorrect(primaryUrl, params, maskUrl);
+        if (!cancelled) setLivePreview(out);
+      } else if (record.operation === 'blur' && primaryUrl) {
+        const params: BlurParams = {
+          ...DEFAULT_BLUR,
+          ...(record.tool_params as Partial<BlurParams>),
+        };
+        const out = await renderBlur(primaryUrl, params, maskUrl);
+        if (!cancelled) setLivePreview(out);
+      } else if (record.operation === 'add_text_styled' && primaryUrl) {
+        const rawParams = record.tool_params as Partial<AddTextStyledParams>;
+        const params: AddTextStyledParams = {
+          ...DEFAULT_ADD_TEXT_STYLED,
+          ...rawParams,
+          text: textUpstream?.prompt ?? rawParams?.text ?? DEFAULT_ADD_TEXT_STYLED.text,
+        };
+        const out = await renderAddTextStyled(primaryUrl, params);
         if (!cancelled) setLivePreview(out);
       } else if (record.operation === 'transform' && primaryUrl) {
         const params: TransformParams = {
@@ -99,7 +133,15 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
     return () => {
       cancelled = true;
     };
-  }, [record.operation, record.tool_params, record.image_url, primaryUrl, layerUrl, maskUrl]);
+  }, [
+    record.operation,
+    record.tool_params,
+    record.image_url,
+    primaryUrl,
+    layerUrl,
+    maskUrl,
+    textUpstream?.prompt,
+  ]);
 
   const iconForOp = () => {
     switch (record.operation) {
@@ -107,8 +149,12 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
         return <LoadImageIcon size={16} className="text-brand-petrol" />;
       case 'text':
         return <TextPromptIcon size={16} className="text-brand-petrol" />;
+      case 'add_text_styled':
+        return <AddTextStyledIcon size={16} className="text-brand-petrol" />;
       case 'color_correct':
         return <ColorCorrectIcon size={16} className="text-brand-petrol" />;
+      case 'blur':
+        return <BlurIcon size={16} className="text-brand-petrol" />;
       case 'transform':
         return <TransformIcon size={16} className="text-brand-petrol" />;
       case 'remove_bg':
@@ -123,6 +169,16 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
   const colorParams: ColorCorrectParams = {
     ...DEFAULT_COLOR_CORRECT,
     ...(record.tool_params as Partial<ColorCorrectParams>),
+  };
+
+  const blurParams: BlurParams = {
+    ...DEFAULT_BLUR,
+    ...(record.tool_params as Partial<BlurParams>),
+  };
+
+  const textStyledParams: AddTextStyledParams = {
+    ...DEFAULT_ADD_TEXT_STYLED,
+    ...(record.tool_params as Partial<AddTextStyledParams>),
   };
 
   const transformParams: TransformParams = {
@@ -148,10 +204,8 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           : 'border-brand-border hover:border-brand-petrol/60'
       }`}
     >
-      {/* Input Handles (Left): 2 singular inputs on Blend (Bild 1 & Bild 2), 1 single input on all others */}
-      {(record.operation === 'color_correct' ||
-        record.operation === 'transform' ||
-        record.operation === 'remove_bg') && (
+      {/* Input Handles (Left): 1 wire per dot; nodes may expose multiple distinct dots */}
+      {(record.operation === 'transform' || record.operation === 'remove_bg') && (
         <Handle
           type="target"
           position={Position.Left}
@@ -161,6 +215,48 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
         />
       )}
 
+      {(record.operation === 'color_correct' || record.operation === 'blur') && (
+        <>
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="image"
+            style={{ top: '36%' }}
+            title="Image Input (RGBA — 1 wire)"
+            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
+          />
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="mask"
+            style={{ top: '68%' }}
+            title="Mask Input (Grayscale / Alpha — 1 wire)"
+            className="!h-3 !w-3 !border-2 !border-brand-ink !bg-brand-mint"
+          />
+        </>
+      )}
+
+      {record.operation === 'add_text_styled' && (
+        <>
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="image"
+            style={{ top: '36%' }}
+            title="Base Image Input (RGBA — 1 wire)"
+            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
+          />
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="text"
+            style={{ top: '68%' }}
+            title="Optional Text Prompt Input (String — 1 wire)"
+            className="!h-3 !w-3 !border-2 !border-brand-petrol !bg-brand-mint"
+          />
+        </>
+      )}
+
       {record.operation === 'blend' && (
         <>
           <Handle
@@ -168,7 +264,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
             position={Position.Left}
             id="image_1"
             style={{ top: '36%' }}
-            title="Bild 1 (Base Image — singular input)"
+            title="Bild 1 (Base Image — 1 wire)"
             className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
           />
           <Handle
@@ -176,7 +272,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
             position={Position.Left}
             id="image_2"
             style={{ top: '68%' }}
-            title="Bild 2 (Overlay Image — singular input)"
+            title="Bild 2 (Overlay Image — 1 wire)"
             className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
           />
         </>
@@ -195,7 +291,9 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           <div className="min-w-0">
             <div className="truncate text-xs font-bold text-brand-ink">{record.label}</div>
             <div className="text-[10px] font-semibold text-brand-petrol">
-              {record.operation === 'remove_bg' ? 'Local RemBG • 0.00€' : 'Client Node • 0.00€'}
+              {record.operation === 'remove_bg'
+                ? `${record.model_name || 'BiRefNet'} • ~${record.estimated_cost_eur.toFixed(3)}€`
+                : 'Client Node • 0.00€'}
             </div>
           </div>
         </div>
@@ -286,26 +384,183 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
 
         {/* 4. REMOVE BACKGROUND CONTROLS */}
         {record.operation === 'remove_bg' && (
-          <div className="nodrag flex items-center justify-between gap-2">
-            {record.mask_url && (
+          <div className="nodrag nowheel space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowRemBgAdvanced((v) => !v)}
+              className="text-[10px] font-bold text-brand-petrol hover:underline"
+            >
+              {showRemBgAdvanced ? '▾ Hide Advanced Options' : '▸ Advanced Options (Model)'}
+            </button>
+            {showRemBgAdvanced && (
+              <select
+                value={remBgModel}
+                onChange={(e) => setRemBgModel(e.target.value as RemoveBgModelId)}
+                className="w-full rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold"
+              >
+                <option value="fal-ai/birefnet">BiRefNet Fast (~0.001€)</option>
+                <option value="fal-ai/birefnet/v2">BiRefNet v2 Fine Edges (~0.002€)</option>
+                <option value="fal-ai/bria/background/remove">Bria Commercial (~0.018€)</option>
+              </select>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              {record.mask_url && (
+                <button
+                  type="button"
+                  onClick={() => setShowMaskPreview((v) => !v)}
+                  className="rounded-btn border border-brand-border bg-brand-canvas px-2.5 py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft"
+                >
+                  {showMaskPreview ? 'Show Cutout' : 'Show Mask'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowMaskPreview((v) => !v)}
-                className="rounded-btn border border-brand-border bg-brand-canvas px-2.5 py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft"
+                disabled={!primaryUpstream || isRunning}
+                onClick={() =>
+                  primaryUpstream &&
+                  void runRemoveBackground(primaryUpstream.id, record.id, remBgModel)
+                }
+                className="ml-auto inline-flex items-center gap-1 rounded-btn bg-brand-cta px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
               >
-                {showMaskPreview ? 'Show Cutout' : 'Show Mask'}
+                <Play className="h-3 w-3" />
+                <span>Run Remove Bg</span>
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* 4B. BLUR CONTROLS */}
+        {record.operation === 'blur' && (
+          <div className="nodrag nowheel space-y-1.5">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-bold text-brand-muted">Blur Radius</span>
+              <span className="font-mono">{blurParams.radius}px</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={50}
+              value={blurParams.radius}
+              onChange={(e) =>
+                updateLocalNodeData(record.id, {
+                  tool_params: { ...blurParams, radius: Number(e.target.value) },
+                })
+              }
+              className="w-full accent-brand-petrol"
+            />
+            {maskUrl && (
+              <label className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-ink">
+                <input
+                  type="checkbox"
+                  checked={blurParams.invertMask}
+                  onChange={(e) =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...blurParams, invertMask: e.target.checked },
+                    })
+                  }
+                  className="accent-brand-petrol"
+                />
+                <span>Invert Mask</span>
+              </label>
             )}
             <button
               type="button"
-              disabled={!primaryUpstream || isRunning}
-              onClick={() =>
-                primaryUpstream && void runRemoveBackground(primaryUpstream.id, record.id)
-              }
-              className="ml-auto inline-flex items-center gap-1 rounded-btn bg-brand-cta px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+              disabled={!livePreview}
+              onClick={() => void handleBakeTool()}
+              className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-btn bg-brand-cta py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
             >
-              <Play className="h-3 w-3" />
-              <span>Run RemBG</span>
+              <Check className="h-3 w-3" />
+              <span>Bake Blur Output</span>
+            </button>
+          </div>
+        )}
+
+        {/* 4C. ADD TEXT STYLED CONTROLS */}
+        {record.operation === 'add_text_styled' && (
+          <div className="nodrag nowheel space-y-1.5">
+            <textarea
+              rows={2}
+              value={textUpstream?.prompt ?? textStyledParams.text}
+              disabled={Boolean(textUpstream)}
+              onChange={(e) =>
+                updateLocalNodeData(record.id, {
+                  tool_params: { ...textStyledParams, text: e.target.value },
+                })
+              }
+              placeholder="Headline text..."
+              className="w-full resize-none rounded border border-brand-border bg-brand-canvas p-1.5 text-[11px]"
+            />
+            <div className="grid grid-cols-3 gap-1">
+              <input
+                type="color"
+                value={textStyledParams.color}
+                onChange={(e) =>
+                  updateLocalNodeData(record.id, {
+                    tool_params: { ...textStyledParams, color: e.target.value },
+                  })
+                }
+                title="Text Color"
+                className="h-6 w-full cursor-pointer rounded border border-brand-border bg-white p-0.5"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  updateLocalNodeData(record.id, {
+                    tool_params: { ...textStyledParams, bold: !textStyledParams.bold },
+                  })
+                }
+                className={`rounded border text-[10px] font-bold ${
+                  textStyledParams.bold
+                    ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                    : 'border-brand-border bg-white'
+                }`}
+              >
+                Bold
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateLocalNodeData(record.id, {
+                    tool_params: { ...textStyledParams, italic: !textStyledParams.italic },
+                  })
+                }
+                className={`rounded border text-[10px] italic ${
+                  textStyledParams.italic
+                    ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                    : 'border-brand-border bg-white'
+                }`}
+              >
+                Italic
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['left', 'center', 'right'] as const).map((al) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() =>
+                    updateLocalNodeData(record.id, {
+                      tool_params: { ...textStyledParams, align: al },
+                    })
+                  }
+                  className={`rounded border py-0.5 text-[10px] font-bold uppercase ${
+                    textStyledParams.align === al
+                      ? 'border-brand-petrol bg-brand-petrol text-white'
+                      : 'border-brand-border bg-white text-brand-ink'
+                  }`}
+                >
+                  {al}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={!livePreview}
+              onClick={() => void handleBakeTool()}
+              className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-btn bg-brand-cta py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+            >
+              <Check className="h-3 w-3" />
+              <span>Bake Text Output</span>
             </button>
           </div>
         )}

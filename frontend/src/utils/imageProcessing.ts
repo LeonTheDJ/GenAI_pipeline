@@ -1,10 +1,34 @@
-import type { BlendParams, ColorCorrectParams, TransformParams } from '../types/studio';
+import type {
+  AddTextStyledParams,
+  BlendParams,
+  BlurParams,
+  ColorCorrectParams,
+  TransformParams,
+} from '../types/studio';
 
 export const DEFAULT_COLOR_CORRECT: ColorCorrectParams = {
   hue: 0,
   saturation: 100,
   brightness: 100,
   contrast: 100,
+};
+
+export const DEFAULT_BLUR: BlurParams = {
+  radius: 8,
+  invertMask: false,
+};
+
+export const DEFAULT_ADD_TEXT_STYLED: AddTextStyledParams = {
+  text: 'FRESH HARVEST',
+  color: '#FFFFFF',
+  fontFamily: 'Archivo Variable, sans-serif',
+  fontWeight: '700',
+  bold: true,
+  italic: false,
+  align: 'center',
+  scale: 1.0,
+  positionX: 0,
+  positionY: 0,
 };
 
 export const DEFAULT_TRANSFORM: TransformParams = {
@@ -49,6 +73,7 @@ function applyRedChannelMask(
   maskImg: HTMLImageElement,
   width: number,
   height: number,
+  invert = false,
 ): void {
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = width;
@@ -62,7 +87,8 @@ function applyRedChannelMask(
   const pixels = targetData.data;
 
   for (let i = 0; i < pixels.length; i += 4) {
-    const maskAlpha = maskData[i] / 255; // Red channel (0..255)
+    const rawAlpha = maskData[i] / 255; // Red channel (0..255)
+    const maskAlpha = invert ? 1 - rawAlpha : rawAlpha;
     pixels[i + 3] = Math.round(pixels[i + 3] * maskAlpha);
   }
   targetCtx.putImageData(targetData, 0, 0);
@@ -200,5 +226,106 @@ export async function renderBlendImages(
   ctx.drawImage(layerCanvas, 0, 0);
   ctx.restore();
 
+  return canvas.toDataURL('image/png');
+}
+
+export async function renderBlur(
+  imageUrl: string,
+  params: BlurParams,
+  maskUrl?: string | null,
+): Promise<string> {
+  const img = await loadImageElement(imageUrl);
+  const w = img.naturalWidth || 512;
+  const h = img.naturalHeight || 512;
+
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = w;
+  baseCanvas.height = h;
+  const baseCtx = baseCanvas.getContext('2d');
+  if (!baseCtx) return imageUrl;
+
+  baseCtx.drawImage(img, 0, 0, w, h);
+
+  if (params.radius <= 0) {
+    return baseCanvas.toDataURL('image/png');
+  }
+
+  const blurCanvas = document.createElement('canvas');
+  blurCanvas.width = w;
+  blurCanvas.height = h;
+  const blurCtx = blurCanvas.getContext('2d');
+  if (!blurCtx) return imageUrl;
+
+  blurCtx.filter = `blur(${params.radius}px)`;
+  blurCtx.drawImage(img, 0, 0, w, h);
+  blurCtx.filter = 'none';
+
+  if (maskUrl) {
+    try {
+      const maskImg = await loadImageElement(maskUrl);
+      applyRedChannelMask(blurCtx, maskImg, w, h, params.invertMask);
+      baseCtx.drawImage(blurCanvas, 0, 0);
+      return baseCanvas.toDataURL('image/png');
+    } catch {
+      // Fallback if mask failed to load
+    }
+  }
+
+  return blurCanvas.toDataURL('image/png');
+}
+
+export async function renderAddTextStyled(
+  imageUrl: string,
+  params: AddTextStyledParams,
+): Promise<string> {
+  const img = await loadImageElement(imageUrl);
+  const w = img.naturalWidth || 1024;
+  const h = img.naturalHeight || 1024;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return imageUrl;
+
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const rawText = params.text ?? '';
+  if (!rawText.trim()) {
+    return canvas.toDataURL('image/png');
+  }
+
+  const fontSize = Math.max(12, Math.round(w * 0.08 * params.scale));
+  const effectiveWeight = params.bold ? 'bold' : params.fontWeight;
+  const italicPrefix = params.italic ? 'italic ' : '';
+
+  ctx.save();
+  ctx.font = `${italicPrefix}${effectiveWeight} ${fontSize}px ${params.fontFamily}`;
+  ctx.fillStyle = params.color || '#FFFFFF';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = params.align;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = Math.max(4, Math.round(fontSize * 0.12));
+  ctx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.04));
+
+  const lines = rawText.split('\n');
+  const lineHeight = fontSize * 1.18;
+  const boxWidth = w * 0.84;
+  const centerX = w / 2 + (params.positionX / 100) * w;
+  const centerY = h / 2 + (params.positionY / 100) * h;
+
+  const anchorX =
+    params.align === 'left'
+      ? centerX - boxWidth / 2
+      : params.align === 'right'
+        ? centerX + boxWidth / 2
+        : centerX;
+
+  const startY = centerY - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, anchorX, startY + idx * lineHeight, boxWidth);
+  });
+
+  ctx.restore();
   return canvas.toDataURL('image/png');
 }

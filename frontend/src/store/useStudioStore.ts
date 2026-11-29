@@ -16,7 +16,9 @@ import type {
   ViewMode,
 } from '../types/studio';
 import {
+  DEFAULT_ADD_TEXT_STYLED,
   DEFAULT_BLEND,
+  DEFAULT_BLUR,
   DEFAULT_COLOR_CORRECT,
   DEFAULT_TRANSFORM,
 } from '../utils/imageProcessing';
@@ -80,7 +82,10 @@ interface StudioStore {
   // Node Canvas & Modular Tool actions
   addCanvasDraftNode: (parentNodeId?: string | null, presetMode?: OperationMode) => Promise<void>;
   addModularNode: (
-    operation: Extract<NodeOperation, 'text' | 'color_correct' | 'transform' | 'remove_bg' | 'blend'>,
+    operation: Extract<
+      NodeOperation,
+      'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'blend'
+    >,
     opts?: {
       parentNodeId?: string | null;
       sourceHandle?: string | null;
@@ -98,7 +103,11 @@ interface StudioStore {
     targetHandle?: string | null,
   ) => Promise<void>;
   disconnectCanvasEdge: (edgeId: string) => Promise<void>;
-  runRemoveBackground: (sourceNodeId: string, existingNodeId?: string | null) => Promise<GenerationNode | null>;
+  runRemoveBackground: (
+    sourceNodeId: string,
+    existingNodeId?: string | null,
+    modelId?: string,
+  ) => Promise<GenerationNode | null>;
   updateToolNodeParams: (
     nodeId: string,
     toolParams: Record<string, unknown>,
@@ -304,7 +313,23 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   selectNode: (nodeId) => {
     const session = get().activeSession;
     if (!session) return;
-    set({ activeSession: { ...session, selected_node_id: nodeId } });
+    const clickedNode = nodeId ? session.nodes.find((n) => n.id === nodeId) : null;
+    const editableToolOps: StudioToolPanel[] = [
+      'color_correct',
+      'blur',
+      'add_text_styled',
+      'transform',
+      'blend',
+      'remove_bg',
+    ];
+    const nextStudioTool: StudioToolPanel =
+      clickedNode && editableToolOps.includes(clickedNode.operation as StudioToolPanel)
+        ? (clickedNode.operation as StudioToolPanel)
+        : 'none';
+    set({
+      activeSession: { ...session, selected_node_id: nodeId },
+      activeStudioTool: nextStudioTool,
+    });
     if (nodeId) {
       void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => {});
     }
@@ -538,6 +563,10 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     let defaultParams: Record<string, unknown> = opts.toolParams ?? {};
     if (operation === 'color_correct' && !opts.toolParams) {
       defaultParams = { ...DEFAULT_COLOR_CORRECT };
+    } else if (operation === 'blur' && !opts.toolParams) {
+      defaultParams = { ...DEFAULT_BLUR };
+    } else if (operation === 'add_text_styled' && !opts.toolParams) {
+      defaultParams = { ...DEFAULT_ADD_TEXT_STYLED };
     } else if (operation === 'transform' && !opts.toolParams) {
       defaultParams = { ...DEFAULT_TRANSFORM };
     } else if (operation === 'blend' && !opts.toolParams) {
@@ -570,9 +599,12 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     if (!activeSession || sourceId === targetId) return;
 
     const targetNodeObj = activeSession.nodes.find((n) => n.id === targetId);
-    const isBlend = targetNodeObj?.operation === 'blend';
+    const sourceNodeObj = activeSession.nodes.find((n) => n.id === sourceId);
+    const isTextSource = sourceNodeObj?.operation === 'text';
+    const targetOp = targetNodeObj?.operation;
+    const isBlend = targetOp === 'blend';
 
-    // Determine effective slot (Blend allows image_1 & image_2; all other nodes allow strictly 1 input)
+    // Determine effective slot: every dot (handle) accepts strictly 1 wire
     let resolvedHandle: string = 'input';
     if (isBlend) {
       if (targetHandle === 'image_1' || targetHandle === 'image_2') {
@@ -583,14 +615,16 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         );
         resolvedHandle = existingSlots.has('image_1') ? 'image_2' : 'image_1';
       }
+    } else if (targetOp === 'blur' || targetOp === 'color_correct') {
+      resolvedHandle = targetHandle === 'mask' ? 'mask' : 'image';
+    } else if (targetOp === 'add_text_styled') {
+      resolvedHandle = targetHandle === 'text' || isTextSource ? 'text' : 'image';
     }
 
-    // Optimistic wire replacement so existing connection disconnects instantaneously on drop
-    const filteredEdges = isBlend
-      ? activeSession.edges.filter(
-          (e) => !(e.target === targetId && e.target_handle === resolvedHandle),
-        )
-      : activeSession.edges.filter((e) => e.target !== targetId);
+    // Optimistic wire replacement on that specific target dot
+    const filteredEdges = activeSession.edges.filter(
+      (e) => !(e.target === targetId && (e.target_handle || resolvedHandle) === resolvedHandle),
+    );
 
     const optimisticEdge = {
       id: `edge_${sourceId}_${targetId}_${resolvedHandle}`,
@@ -601,8 +635,8 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       operation: resolvedHandle,
     };
 
-    const sourceNodeObj = activeSession.nodes.find((n) => n.id === sourceId);
-    const isTextSource = sourceNodeObj?.operation === 'text';
+    const isPrimaryImageSlot =
+      resolvedHandle === 'input' || resolvedHandle === 'image' || resolvedHandle === 'image_1';
 
     set({
       activeSession: {
@@ -610,7 +644,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         edges: [...filteredEdges, optimisticEdge],
         nodes: activeSession.nodes.map((n) => {
           if (n.id !== targetId) return n;
-          if (!isTextSource && (!isBlend || resolvedHandle === 'image_1')) {
+          if (!isTextSource && isPrimaryImageSlot) {
             const inputChanged = n.parent_node_id !== sourceId;
             return {
               ...n,
@@ -632,12 +666,19 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         target_handle: resolvedHandle,
         operation: resolvedHandle,
       });
-      // Bidirectional sync: if a Text Node connects to a Generation Node's input, sync its prompt
+      // Bidirectional sync: if a Text Node connects to a Generation or Add Text Styled node, sync its text
       const sourceNode = updated.nodes.find((n) => n.id === sourceId);
       const targetNode = updated.nodes.find((n) => n.id === targetId);
       if (sourceNode?.operation === 'text' && targetNode) {
         set({ activeSession: updated });
-        get().updateLocalNodeData(targetId, { prompt: sourceNode.prompt });
+        if (targetNode.operation === 'add_text_styled') {
+          get().updateLocalNodeData(targetId, {
+            prompt: sourceNode.prompt,
+            tool_params: { ...(targetNode.tool_params ?? {}), text: sourceNode.prompt },
+          });
+        } else {
+          get().updateLocalNodeData(targetId, { prompt: sourceNode.prompt });
+        }
         await get().persistNodePatch(targetId);
       } else {
         set({ activeSession: updated });
@@ -665,7 +706,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     }
   },
 
-  runRemoveBackground: async (sourceNodeId, existingNodeId = null) => {
+  runRemoveBackground: async (sourceNodeId, existingNodeId = null, modelId = 'fal-ai/birefnet') => {
     const { activeSession, generatingNodeIds } = get();
     if (!activeSession) return null;
     set({
@@ -674,7 +715,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       generatingNodeIds: existingNodeId ? [...generatingNodeIds, existingNodeId] : generatingNodeIds,
     });
     try {
-      const res = await studioApi.removeBackground(activeSession.id, sourceNodeId, existingNodeId);
+      const res = await studioApi.removeBackground(
+        activeSession.id,
+        sourceNodeId,
+        existingNodeId,
+        null,
+        modelId,
+      );
       const budget = await studioApi.getBudget().catch(() => null);
       set((state) => ({
         activeSession: res.session,

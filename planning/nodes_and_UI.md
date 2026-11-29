@@ -182,12 +182,13 @@ This document defines the functional node architecture, data contracts, executio
   └──────────────────────────────┘ └──────────────────────────────┘
 ```
 
-1. **Focused Branch Principle:**
+1. **Focused Branch & In-Place Effect Re-Editing Principle:**
    - The Guided Studio View acts as an ergonomic, high-level inspector for the **currently selected node** in the Canvas DAG.
-   - When a user selects a Generation Card, Studio View populates its prompt from the upstream `Text Node`, reference image from the upstream `Load Image` or composite node, and shows applicable post-processing tools in the drawer.
+   - When a user selects a Generation Card, Studio View populates its prompt from the upstream `Text Node`, reference image from the upstream `Load Image` or composite node, and shows applicable post-processing tools.
+   - **In-Place Effect Re-Adjustment:** Clicking an existing effect/tool step (`Color Correct`, `Blur`, `Add Text Styled`, `Transform`, `Blend Images`, `Remove Background`) in the Right Sidebar (`Session History`) automatically opens that node's settings in the Left Sidebar hydrated with its saved `tool_params` and upstream source image. Adjusting sliders live-previews against the upstream input image and updates that node **in-place** (identical to editing the node directly on the Canvas), with an optional secondary action to commit as a new downstream step.
 2. **Action-to-Node Projection:**
-   - Performing an action in Studio View (e.g. clicking "Remove Background", tweaking "Color Grade", or combining via "Blend") automatically appends and connects the corresponding specialized node (`Remove Background`, `Color Correct`, `Transform` + `Blend`) to the active branch on the canvas.
+   - Performing a *different* action on a selected step in Studio View appends and wires the corresponding specialized node (`Remove Background`, `Color Correct`, `Blur`, `Add Text Styled`, `Transform` + `Blend`) downstream on the Canvas.
 3. **Execution Separation:**
-   - **Zero-Latency Local Nodes:** `Transform`, `Color Correct`, and `Blend Images` execute client-side at 60fps.
-   - **Local AI Node:** `Remove Background` calls local FastAPI `rembg` (0.00€ API cost).
+   - **Zero-Latency Local Nodes (`0.00€`):** `Transform`, `Color Correct`, `Blur`, `Add Text Styled`, and `Blend Images` execute deterministically client-side at 60fps via HTML5 Canvas 2D (no AI model).
+   - **Budget Segmentation Node:** `Remove Background` calls `fal-ai/birefnet` (`~0.001€` default, or `birefnet/v2` / `bria` via Advanced Options) and extracts both RGBA cutout and grayscale alpha mask.
    - **Cloud Generative Nodes:** `Generation Card` runs through Fal.ai with cost estimation and credit protection.

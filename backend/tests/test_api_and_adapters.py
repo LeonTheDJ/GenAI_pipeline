@@ -350,15 +350,28 @@ def test_birefnet_remove_background_and_cost_tracking(
     assert rembg_resp.status_code == 200
     node = rembg_resp.json()["node"]
     assert node["status"] == "completed"
-    assert node["model_id"] == "birefnet-rembg"
+    assert node["model_id"] == "fal-ai/birefnet"
     assert node["image_url"].endswith("_cutout.png")
     assert node["mask_url"].endswith("_mask.png")
     assert captured_calls[-1]["endpoint"] == "fal-ai/birefnet"
     assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
 
+    # Advanced model override: BiRefNet v2 (0.002 EUR)
+    rembg_v2 = test_client.post(
+        "/api/tools/remove-background",
+        json={
+            "session_id": sid,
+            "source_node_id": src_id,
+            "model_id": "fal-ai/birefnet/v2",
+        },
+    )
+    assert rembg_v2.status_code == 200
+    assert rembg_v2.json()["node"]["model_id"] == "fal-ai/birefnet/v2"
+    assert captured_calls[-1]["endpoint"] == "fal-ai/birefnet/v2"
+
     budget = test_client.get("/api/budget").json()
-    assert budget["total_generations"] == 1
-    assert budget["total_spend_eur"] == pytest.approx(0.001)
+    assert budget["total_generations"] == 2
+    assert budget["total_spend_eur"] == pytest.approx(0.003)
 
 
 def test_rewire_completed_edit_node_uses_new_input_image(
@@ -456,3 +469,74 @@ def test_rewire_completed_edit_node_uses_new_input_image(
     second_input_uri = captured_images[-1]
     assert second_input_uri != first_input_uri
     assert gen2.json()["node"]["parent_node_id"] == node_b_id
+
+
+def test_multi_handle_per_dot_wiring_for_blur_and_add_text_styled(test_client: TestClient):
+    session = test_client.post("/api/sessions", json={"name": "Per-Dot Wiring Test"}).json()
+    sid = session["id"]
+
+    img_a = test_client.post(
+        "/api/uploads",
+        files={"file": ("a.png", TINY_PNG_BYTES, "image/png")},
+    ).json()["node"]
+    mask_1 = test_client.post(
+        "/api/uploads",
+        data={"session_id": sid},
+        files={"file": ("m1.png", TINY_PNG_BYTES, "image/png")},
+    ).json()["node"]
+    mask_2 = test_client.post(
+        "/api/uploads",
+        data={"session_id": sid},
+        files={"file": ("m2.png", TINY_PNG_BYTES, "image/png")},
+    ).json()["node"]
+    text_src = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "text", "prompt": "SUMMER DROP"},
+    ).json()["node"]
+
+    blur_node = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "blur", "tool_params": {"radius": 10, "invertMask": False}},
+    ).json()["node"]
+    text_overlay_node = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "add_text_styled"},
+    ).json()["node"]
+
+    # Blur accepts 1 wire on 'image' and 1 wire on 'mask'; replacing 'mask' keeps 'image'
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": img_a["id"], "target": blur_node["id"], "target_handle": "image"},
+    )
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": mask_1["id"], "target": blur_node["id"], "target_handle": "mask"},
+    )
+    g_blur = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": mask_2["id"], "target": blur_node["id"], "target_handle": "mask"},
+    ).json()
+    blur_edges = {e["target_handle"]: e for e in g_blur["edges"] if e["target"] == blur_node["id"]}
+    assert len(blur_edges) == 2
+    assert blur_edges["image"]["source"] == img_a["id"]
+    assert blur_edges["mask"]["source"] == mask_2["id"]
+    blur_updated = next(n for n in g_blur["nodes"] if n["id"] == blur_node["id"])
+    assert blur_updated["parent_node_id"] == img_a["id"]
+
+    # Add Text Styled accepts 'image' + 'text' without text overwriting parent_node_id
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": img_a["id"], "target": text_overlay_node["id"], "target_handle": "image"},
+    )
+    g_txt = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": text_src["id"], "target": text_overlay_node["id"], "target_handle": "text"},
+    ).json()
+    txt_edges = {
+        e["target_handle"]: e for e in g_txt["edges"] if e["target"] == text_overlay_node["id"]
+    }
+    assert len(txt_edges) == 2
+    assert txt_edges["image"]["source"] == img_a["id"]
+    assert txt_edges["text"]["source"] == text_src["id"]
+    txt_updated = next(n for n in g_txt["nodes"] if n["id"] == text_overlay_node["id"])
+    assert txt_updated["parent_node_id"] == img_a["id"]
