@@ -1,5 +1,5 @@
-import { memo, useState } from 'react';
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { memo, useEffect, useState } from 'react';
+import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
 import {
   ArrowRight,
   Check,
@@ -35,6 +35,7 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
   const runCanvasNode = useStudioStore((s) => s.runCanvasNode);
   const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
+  const updateNodeInternals = useUpdateNodeInternals();
 
   const [expandedParams, setExpandedParams] = useState(
     record.status === 'draft' || Boolean(record.parameters?.strength),
@@ -46,6 +47,17 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
   const isCompared = compareNodeIds.includes(record.id);
   const isUpload = record.operation === 'upload';
 
+  useEffect(() => {
+    updateNodeInternals(record.id);
+  }, [
+    record.id,
+    record.operation,
+    record.status,
+    Boolean(record.image_url),
+    Boolean(record.source_image_url),
+    updateNodeInternals,
+  ]);
+
   return (
     <div
       className={`w-[355px] rounded-card border bg-white shadow-md transition ${
@@ -54,15 +66,6 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
           : 'border-brand-border hover:border-brand-petrol/60'
       }`}
     >
-      {/* Single Target Input Handle (Left) */}
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="input"
-        title="Single Input (Image or Text Prompt — replaces existing wire on drop)"
-        className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-      />
-
       {/* Card Header */}
       <div
         className={`flex items-center justify-between rounded-t-[10px] border-b border-brand-border px-3.5 py-2.5 ${
@@ -153,6 +156,42 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
         {/* Default Step & Kind Subtitle underneath the image */}
         <div className="flex items-center justify-between px-0.5 text-[10px] font-semibold text-brand-muted">
           <span>{formatDefaultStepDescription(record)}</span>
+        </div>
+
+        {/* Named Input (Left) & Output (Right) Ports Container between description and settings */}
+        <div className="-mx-3.5 flex items-start justify-between border-y border-brand-border/60 bg-brand-canvas/40 py-1.5">
+          <div className="flex flex-col gap-1.5">
+            {!isUpload && (
+              <div className="relative flex h-5 items-center pl-4 pr-2">
+                <Handle
+                  type="target"
+                  position={Position.Left}
+                  id="input"
+                  style={{ top: '50%', left: 0 }}
+                  title="Single Input (Image or Text Prompt — 1 wire)"
+                  className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
+                />
+                <span className="text-[11px] font-semibold text-brand-ink">
+                  {record.operation === 'edit' || record.operation === 'variation'
+                    ? 'image'
+                    : 'image / text'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="ml-auto flex flex-col items-end gap-1.5">
+            <div className="relative flex h-5 items-center pl-2 pr-4">
+              <span className="text-[11px] font-semibold text-brand-ink">image</span>
+              <Handle
+                type="source"
+                position={Position.Right}
+                style={{ top: '50%', right: 0 }}
+                title="Generated Image Output"
+                className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
+              />
+            </div>
+          </div>
         </div>
 
         {record.status === 'error' && record.error_message ? (
@@ -401,13 +440,6 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
           ) : null}
         </div>
       </div>
-
-      {/* Source Handle (Right) */}
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
-      />
     </div>
   );
 }

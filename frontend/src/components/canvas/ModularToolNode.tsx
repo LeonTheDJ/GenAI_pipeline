@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
 import { Check, Loader2, Play, Trash2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
@@ -51,6 +51,7 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
   const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
   const generatingNodeIds = useStudioStore((s) => s.generatingNodeIds);
+  const updateNodeInternals = useUpdateNodeInternals();
 
   const [livePreview, setLivePreview] = useState<string | null>(record.image_url ?? null);
   const [showMaskPreview, setShowMaskPreview] = useState(false);
@@ -197,6 +198,51 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
     await updateToolNodeParams(record.id, record.tool_params ?? {}, livePreview);
   };
 
+  type PortSpec = { id: string; label: string; isMask?: boolean; isAlt?: boolean };
+
+  const inputPorts: PortSpec[] = (() => {
+    switch (record.operation) {
+      case 'upload':
+      case 'text':
+        return [];
+      case 'color_correct':
+      case 'blur':
+        return [
+          { id: 'image', label: 'image' },
+          { id: 'mask', label: 'mask', isMask: true },
+        ];
+      case 'add_text_styled':
+        return [
+          { id: 'image', label: 'image' },
+          { id: 'text', label: 'text', isAlt: true },
+        ];
+      case 'blend':
+        return [
+          { id: 'image_1', label: 'image 1' },
+          { id: 'image_2', label: 'image 2', isAlt: true },
+        ];
+      default:
+        return [{ id: 'input', label: 'image' }];
+    }
+  })();
+
+  const outputPorts: PortSpec[] = (() => {
+    if (record.operation === 'text') {
+      return [{ id: 'text', label: 'text', isAlt: true }];
+    }
+    if (record.operation === 'remove_bg') {
+      return [
+        { id: 'image', label: 'image' },
+        { id: 'mask', label: 'mask', isMask: true },
+      ];
+    }
+    return [{ id: 'image', label: 'image' }];
+  })();
+
+  useEffect(() => {
+    updateNodeInternals(record.id);
+  }, [record.id, record.operation, record.status, Boolean(livePreview), Boolean(record.image_url), updateNodeInternals]);
+
   return (
     <div
       className={`w-[320px] rounded-card border bg-white shadow-md transition ${
@@ -205,80 +251,6 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           : 'border-brand-border hover:border-brand-petrol/60'
       }`}
     >
-      {/* Input Handles (Left): 1 wire per dot; nodes may expose multiple distinct dots */}
-      {(record.operation === 'transform' || record.operation === 'remove_bg') && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="input"
-          title="Single Image Input (replaces existing wire on drop)"
-          className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-        />
-      )}
-
-      {(record.operation === 'color_correct' || record.operation === 'blur') && (
-        <>
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="image"
-            style={{ top: '36%' }}
-            title="Image Input (RGBA — 1 wire)"
-            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-          />
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="mask"
-            style={{ top: '68%' }}
-            title="Mask Input (Grayscale / Alpha — 1 wire)"
-            className="!h-3 !w-3 !border-2 !border-brand-ink !bg-brand-mint"
-          />
-        </>
-      )}
-
-      {record.operation === 'add_text_styled' && (
-        <>
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="image"
-            style={{ top: '36%' }}
-            title="Base Image Input (RGBA — 1 wire)"
-            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-          />
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="text"
-            style={{ top: '68%' }}
-            title="Optional Text Prompt Input (String — 1 wire)"
-            className="!h-3 !w-3 !border-2 !border-brand-petrol !bg-brand-mint"
-          />
-        </>
-      )}
-
-      {record.operation === 'blend' && (
-        <>
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="image_1"
-            style={{ top: '36%' }}
-            title="Bild 1 (Base Image — 1 wire)"
-            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-          />
-          <Handle
-            type="target"
-            position={Position.Left}
-            id="image_2"
-            style={{ top: '68%' }}
-            title="Bild 2 (Overlay Image — 1 wire)"
-            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
-          />
-        </>
-      )}
-
       {/* Card Header */}
       <div
         className={`flex items-center justify-between rounded-t-[10px] border-b border-brand-border px-3 py-2 ${
@@ -405,6 +377,53 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
             </div>
           </div>
         )}
+
+        {/* Named Input (Left) & Output (Right) Ports Container between description and settings */}
+        <div className="-mx-3 flex items-start justify-between border-y border-brand-border/60 bg-brand-canvas/40 py-1.5">
+          <div className="flex flex-col gap-1.5">
+            {inputPorts.map((port) => (
+              <div key={port.id} className="relative flex h-5 items-center pl-3.5 pr-2">
+                <Handle
+                  type="target"
+                  position={Position.Left}
+                  id={port.id}
+                  style={{ top: '50%', left: 0 }}
+                  title={`${port.label} input (1 wire)`}
+                  className={`!h-3.5 !w-3.5 !border-2 ${
+                    port.isMask
+                      ? '!border-brand-ink !bg-brand-mint'
+                      : port.isAlt
+                        ? '!border-brand-petrol !bg-brand-mint'
+                        : '!border-brand-petrol !bg-white'
+                  }`}
+                />
+                <span className="text-[11px] font-semibold text-brand-ink">{port.label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="ml-auto flex flex-col items-end gap-1.5">
+            {outputPorts.map((port) => (
+              <div key={port.id} className="relative flex h-5 items-center pl-2 pr-3.5">
+                <span className="text-[11px] font-semibold text-brand-ink">{port.label}</span>
+                <Handle
+                  type="source"
+                  position={Position.Right}
+                  id={port.id}
+                  style={{ top: '50%', right: 0 }}
+                  title={`${port.label} output`}
+                  className={`!h-3.5 !w-3.5 !border-2 ${
+                    port.isMask
+                      ? '!border-brand-ink !bg-brand-mint'
+                      : port.isAlt
+                        ? '!border-brand-petrol !bg-brand-mint'
+                        : '!border-brand-petrol !bg-white'
+                  }`}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* 4. REMOVE BACKGROUND CONTROLS */}
         {record.operation === 'remove_bg' && (
@@ -763,44 +782,6 @@ function ModularToolNodeComponent({ data }: NodeProps<ModularToolFlowNode>) {
           </div>
         )}
       </div>
-
-      {/* Output Handles (Right) */}
-      {record.operation === 'text' ? (
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="text"
-          title="Text Output (string)"
-          className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
-        />
-      ) : record.operation === 'remove_bg' ? (
-        <>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="image"
-            style={{ top: '38%' }}
-            title="Cutout Image (RGBA)"
-            className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-          />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="mask"
-            style={{ top: '68%' }}
-            title="Alpha Matte Mask (Grayscale)"
-            className="!h-3 !w-3 !border-2 !border-brand-ink !bg-brand-mint"
-          />
-        </>
-      ) : (
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="image"
-          title="Image Output (RGBA)"
-          className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-        />
-      )}
     </div>
   );
 }
