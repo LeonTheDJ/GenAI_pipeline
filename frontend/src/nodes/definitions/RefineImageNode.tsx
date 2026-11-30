@@ -1,0 +1,152 @@
+import { NodeShell } from '../../components/canvas/NodeShell';
+import { ModelParametersForm } from '../../components/shared/ModelParametersForm';
+import {
+  Img2ImgModelSelect,
+  RefineQualityDropdown,
+} from '../../components/shared/RefineQualityFields';
+import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
+import { useStudioStore } from '../../store/useStudioStore';
+import type { AdvancedParametersInput, AspectRatio, NodeOperation } from '../../types/studio';
+import { BaseCanvasNode, type CanvasNodeViewProps, type PortSpec } from '../baseNode';
+import { useResolvedNodeInputs } from '../useResolvedNodeInputs';
+
+const ASPECT_RATIOS: AspectRatio[] = ['1:1', '4:5', '16:9', '9:16', '4:3', '3:4'];
+
+const INPUT_PORTS: readonly PortSpec[] = [
+  { id: 'image', label: 'image', dataType: 'image' },
+  { id: 'text', label: 'text', dataType: 'text', tone: 'alt' },
+];
+
+const OUTPUT_PORTS: readonly PortSpec[] = [
+  { id: 'image', label: 'image', dataType: 'image', tone: 'alt' },
+];
+
+function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
+  const models = useStudioStore((s) => s.models);
+  const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
+  const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
+  const { textUpstream } = useResolvedNodeInputs(record);
+
+  const modelDesc = models.find((m) => m.id === record.model_id);
+  const img2imgModels = models.filter((m) => m.requires_source_image);
+
+  const subtitle = modelDesc
+    ? `${record.model_name} • ${modelDesc.cost_label}`
+    : record.model_name;
+
+  function applyRefinePatch(modelId: string, parameters: AdvancedParametersInput): void {
+    updateLocalNodeData(record.id, {
+      model_id: modelId,
+      operation: 'edit',
+      parameters,
+    });
+    void persistNodePatch(record.id);
+  }
+
+  return (
+    <NodeShell.Root record={record} isSelected={isSelected} size="wide">
+      <NodeShell.Header subtitle={subtitle} showCompareToggle />
+
+      <NodeShell.Body>
+        <NodeShell.ImagePreview
+          imageSrc={record.image_url}
+          parentPreviewSrc={record.source_image_url}
+          isRunning={record.status === 'running'}
+          badge={record.image_url ? record.effective_aspect_ratio : null}
+        />
+
+        <NodeShell.StepSubtitle />
+        <NodeShell.Ports inputs={INPUT_PORTS} outputs={OUTPUT_PORTS} />
+        <NodeShell.ErrorBanner />
+
+        <div className="nodrag grid grid-cols-3 gap-2">
+          <div className="col-span-2">
+            <RefineQualityDropdown
+              modelId={record.model_id}
+              activeModel={modelDesc}
+              compact
+              onSelect={({ modelId, parameters }) => applyRefinePatch(modelId, parameters)}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-brand-muted">Format</label>
+            <select
+              value={record.aspect_ratio}
+              onChange={(e) => {
+                updateLocalNodeData(record.id, { aspect_ratio: e.target.value as AspectRatio });
+                void persistNodePatch(record.id);
+              }}
+              className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+            >
+              {ASPECT_RATIOS.map((ratio) => (
+                <option key={ratio} value={ratio}>
+                  {ratio}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between">
+            <label className="block text-[10px] font-bold uppercase text-brand-muted">
+              Edit Instruction
+            </label>
+            {textUpstream ? (
+              <span className="text-[10px] font-semibold text-brand-petrol">
+                Wired from #{textUpstream.step_index}
+              </span>
+            ) : null}
+          </div>
+          <textarea
+            rows={2}
+            value={textUpstream ? textUpstream.prompt : record.prompt}
+            disabled={Boolean(textUpstream)}
+            onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
+            onBlur={() => void persistNodePatch(record.id)}
+            placeholder="Describe visual modification or style..."
+            className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
+          />
+        </div>
+
+        <CollapsibleSection
+          title="Advanced Parameters"
+          defaultOpen={record.status === 'draft' || Boolean(record.parameters?.strength)}
+          compact
+        >
+          <Img2ImgModelSelect
+            modelId={record.model_id}
+            img2imgModels={img2imgModels}
+            onSelect={({ modelId, parameters }) => applyRefinePatch(modelId, parameters)}
+          />
+          {modelDesc ? (
+            <ModelParametersForm
+              specs={modelDesc.advanced_parameters}
+              values={record.parameters}
+              fallbackSeed={record.seed}
+              onChange={(parameters) => updateLocalNodeData(record.id, { parameters })}
+              onCommit={() => void persistNodePatch(record.id)}
+            />
+          ) : null}
+        </CollapsibleSection>
+
+        <NodeShell.GenerationFooter />
+      </NodeShell.Body>
+    </NodeShell.Root>
+  );
+}
+
+export class RefineImageNodeDefinition extends BaseCanvasNode {
+  readonly operation: NodeOperation = 'edit';
+  readonly title: string = 'Instructional Edit';
+  readonly category = 'generation' as const;
+  readonly Component = RefineImageNodeView;
+  readonly inputPorts = INPUT_PORTS;
+  readonly outputPorts = OUTPUT_PORTS;
+}
+
+export class StyleVariationNodeDefinition extends RefineImageNodeDefinition {
+  override readonly operation = 'variation' as const;
+  override readonly title = 'Style Variation';
+}

@@ -1,0 +1,133 @@
+import { Check, Loader2, Upload } from 'lucide-react';
+import { useStudioStore } from '../../store/useStudioStore';
+import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
+
+function renderHistoryThumbnail(node: GenerationNode) {
+  if (node.image_url) {
+    return <img src={node.image_url} alt={node.label} className="h-full w-full object-cover" />;
+  }
+  if (node.status === 'running') {
+    return <Loader2 className="h-4 w-4 animate-spin text-brand-petrol" />;
+  }
+  return <span className="text-[10px] font-bold uppercase text-brand-subtle">{node.status}</span>;
+}
+
+export interface SessionHistorySidebarProps {
+  nodes: GenerationNode[];
+  selectedNodeId: string | null;
+  onSelectHistoryNode: (nodeId: string) => void;
+  onTriggerUpload: () => void;
+}
+
+export function SessionHistorySidebar({
+  nodes,
+  selectedNodeId,
+  onSelectHistoryNode,
+  onTriggerUpload,
+}: SessionHistorySidebarProps) {
+  const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
+  const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+
+  return (
+    <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
+      <div className="flex items-center justify-between border-b border-brand-border px-4 py-3.5">
+        <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
+        <button
+          type="button"
+          onClick={onTriggerUpload}
+          title="Upload a local reference image"
+          className="inline-flex items-center gap-1 rounded-btn border border-brand-border px-2 py-1 text-[11px] font-bold text-brand-ink hover:bg-brand-canvas"
+        >
+          <Upload className="h-3 w-3 text-brand-petrol" />
+          <span>Upload</span>
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+        {nodes.length === 0 ? (
+          <p className="py-10 text-center text-xs text-brand-subtle">
+            Generated images, prompts, and models will be tracked here automatically.
+          </p>
+        ) : (
+          nodes.map((node) => {
+            const isCurrent = selectedNodeId === node.id;
+            const isCompared = compareNodeIds.includes(node.id);
+            const parent = node.parent_node_id
+              ? nodes.find((p) => p.id === node.parent_node_id)
+              : null;
+
+            return (
+              <div
+                key={node.id}
+                onClick={() => onSelectHistoryNode(node.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectHistoryNode(node.id);
+                  }
+                }}
+                className={`cursor-pointer rounded-card border p-2.5 transition ${
+                  isCurrent
+                    ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                    : 'border-brand-border bg-white hover:border-brand-petrol/50'
+                }`}
+              >
+                <div className="flex gap-2.5">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-brand-border bg-brand-canvas">
+                    {renderHistoryThumbnail(node)}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-xs font-bold text-brand-ink">
+                        {node.label}
+                      </span>
+                      {node.image_url ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCompareNode(node.id);
+                          }}
+                          title="Select for side-by-side comparison"
+                          className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${
+                            isCompared
+                              ? 'border-brand-petrol bg-brand-petrol text-white'
+                              : 'border-brand-border bg-white text-transparent hover:border-brand-petrol'
+                          }`}
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="text-[10px] font-semibold text-brand-petrol/80">
+                      {formatDefaultStepDescription(node)}
+                    </div>
+
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-brand-muted">
+                      {node.prompt || 'Draft node (no prompt yet)'}
+                    </p>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <span className="rounded bg-brand-mint px-1.5 py-0.5 text-[10px] font-bold text-brand-petrol">
+                        {node.model_name}
+                      </span>
+                      {parent ? (
+                        <span className="text-[10px] font-medium text-brand-subtle">
+                          ↳ #{parent.step_index}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+}

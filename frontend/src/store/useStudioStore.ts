@@ -15,14 +15,8 @@ import type {
   StudioToolPanel,
   ViewMode,
 } from '../types/studio';
-import {
-  clearImageCache,
-  DEFAULT_ADD_TEXT_STYLED,
-  DEFAULT_BLEND,
-  DEFAULT_BLUR,
-  DEFAULT_COLOR_CORRECT,
-  DEFAULT_TRANSFORM,
-} from '../utils/imageProcessing';
+import { getNodeDefinition } from '../nodes/registry';
+import { clearImageCache } from '../utils/imageProcessing';
 import { computeDagrePositions } from '../utils/layoutGraph';
 
 interface ComposerState {
@@ -296,15 +290,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
         const activeNode = freshSession.nodes.find(
           (n) => n.id === freshSession?.selected_node_id,
         );
-        const editableToolOps: StudioToolPanel[] = [
-          'color_correct',
-          'blur',
-          'add_text_styled',
-          'transform',
-          'blend',
-          'remove_bg',
-        ];
-        if (activeNode && editableToolOps.includes(activeNode.operation as StudioToolPanel)) {
+        if (activeNode && getNodeDefinition(activeNode.operation).isStudioTool) {
           nextStudioTool = activeNode.operation as StudioToolPanel;
         }
       }
@@ -389,16 +375,8 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     const session = get().activeSession;
     if (!session) return;
     const clickedNode = nodeId ? session.nodes.find((n) => n.id === nodeId) : null;
-    const editableToolOps: StudioToolPanel[] = [
-      'color_correct',
-      'blur',
-      'add_text_styled',
-      'transform',
-      'blend',
-      'remove_bg',
-    ];
     const nextStudioTool: StudioToolPanel =
-      clickedNode && editableToolOps.includes(clickedNode.operation as StudioToolPanel)
+      clickedNode && getNodeDefinition(clickedNode.operation).isStudioTool
         ? (clickedNode.operation as StudioToolPanel)
         : 'none';
     set({
@@ -593,18 +571,8 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     const { activeSession } = get();
     if (!activeSession) return null;
 
-    let defaultParams: Record<string, unknown> = opts.toolParams ?? {};
-    if (operation === 'color_correct' && !opts.toolParams) {
-      defaultParams = { ...DEFAULT_COLOR_CORRECT };
-    } else if (operation === 'blur' && !opts.toolParams) {
-      defaultParams = { ...DEFAULT_BLUR };
-    } else if (operation === 'add_text_styled' && !opts.toolParams) {
-      defaultParams = { ...DEFAULT_ADD_TEXT_STYLED };
-    } else if (operation === 'transform' && !opts.toolParams) {
-      defaultParams = { ...DEFAULT_TRANSFORM };
-    } else if (operation === 'blend' && !opts.toolParams) {
-      defaultParams = { ...DEFAULT_BLEND };
-    }
+    const defaultParams: Record<string, unknown> =
+      opts.toolParams ?? getNodeDefinition(operation).getDefaultToolParams();
 
     try {
       const res = await studioApi.createDraftNode(activeSession.id, {
@@ -633,40 +601,28 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
 
     const targetNodeObj = activeSession.nodes.find((n) => n.id === targetId);
     const sourceNodeObj = activeSession.nodes.find((n) => n.id === sourceId);
-    const isTextSource = sourceNodeObj?.operation === 'text';
-    const targetOp = targetNodeObj?.operation;
-    const isBlend = targetOp === 'blend';
+    if (!sourceNodeObj || !targetNodeObj) return;
 
-    // Determine effective slot: every dot (handle) accepts strictly 1 wire
-    let resolvedHandle: string = 'input';
-    if (isBlend) {
-      if (targetHandle === 'image_1' || targetHandle === 'image_2' || targetHandle === 'mask') {
-        resolvedHandle = targetHandle;
-      } else {
-        const existingSlots = new Set(
-          activeSession.edges.filter((e) => e.target === targetId).map((e) => e.target_handle),
-        );
-        resolvedHandle = existingSlots.has('image_1') ? 'image_2' : 'image_1';
+    const isTextSource = sourceNodeObj.operation === 'text';
+    const existingSlots = new Set(
+      activeSession.edges
+        .filter((e) => e.target === targetId && e.target_handle)
+        .map((e) => e.target_handle as string),
+    );
+
+    const targetDef = getNodeDefinition(targetNodeObj.operation);
+    const resolution = targetDef.resolveConnectTargetHandle(
+      targetHandle,
+      sourceNodeObj.operation,
+      existingSlots,
+    );
+    if (!resolution.handle) {
+      if (resolution.error) {
+        set({ errorBanner: resolution.error });
       }
-    } else if (targetOp === 'blur' || targetOp === 'color_correct') {
-      resolvedHandle = targetHandle === 'mask' ? 'mask' : 'image';
-    } else if (targetOp === 'add_text_styled') {
-      resolvedHandle = targetHandle === 'text' || isTextSource ? 'text' : 'image';
-    } else if (targetOp === 'generate' || targetOp === 'edit' || targetOp === 'variation') {
-      if (isTextSource) {
-        if (targetHandle && targetHandle !== 'text') {
-          set({ errorBanner: 'Text Prompt nodes can only connect to the "text" input.' });
-          return;
-        }
-        resolvedHandle = 'text';
-      } else {
-        if (targetHandle === 'text') {
-          set({ errorBanner: 'Only Text Prompt nodes can connect to the "text" input.' });
-          return;
-        }
-        resolvedHandle = 'image';
-      }
+      return;
     }
+    const resolvedHandle = resolution.handle;
 
     const canonicalSlot = (h?: string | null) => {
       if (h === 'image_2' || h === 'layer_image') return 'image_2';

@@ -212,9 +212,9 @@ def test_single_input_replacement_and_two_input_blend_rules(test_client: TestCli
     session = test_client.post("/api/sessions", json={"name": "Wiring Rules Test"}).json()
     sid = session["id"]
 
-    src_a = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt A"}).json()["node"]
-    src_b = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt B"}).json()["node"]
-    src_c = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "text", "prompt": "Prompt C"}).json()["node"]
+    src_a = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "generate", "prompt": "Prompt A"}).json()["node"]
+    src_b = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "generate", "prompt": "Prompt B"}).json()["node"]
+    src_c = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "generate", "prompt": "Prompt C"}).json()["node"]
     color_node = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "color_correct"}).json()["node"]
     blend_node = test_client.post(f"/api/sessions/{sid}/nodes", json={"operation": "blend"}).json()["node"]
 
