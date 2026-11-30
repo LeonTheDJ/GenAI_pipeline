@@ -1,0 +1,265 @@
+import { studioApi } from '../../api/client';
+import { getNodeDefinition } from '../../nodes/registry';
+import type { AspectRatio, OperationMode } from '../../types/studio';
+import { computeDagrePositions } from '../../utils/layoutGraph';
+import {
+  applyLocalNodePatch,
+  applyOptimisticConnect,
+  applyOptimisticDisconnect,
+} from '../helpers/graphMutations';
+import type { CanvasGraphSlice, StudioSliceCreator } from '../types';
+
+export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set, get) => ({
+  addCanvasDraftNode: async (parentNodeId = null, presetMode) => {
+    const { activeSession, models } = get();
+    if (!activeSession) return;
+
+    const parent = parentNodeId
+      ? activeSession.nodes.find((n) => n.id === parentNodeId) ?? null
+      : null;
+
+    const isTextParent = parent?.operation === 'text';
+    const hasImageParent = Boolean(parent?.image_url) && !isTextParent;
+    let operation: OperationMode = presetMode ?? (hasImageParent ? 'edit' : 'generate');
+    if (operation === 'variation') {
+      operation = 'edit';
+    }
+
+    const modelId =
+      operation === 'edit'
+        ? models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'fast-lightning-img2img'
+        : models.find((m) => m.id === 'flux-schnell')?.id ?? 'sana';
+
+    try {
+      const res = await studioApi.createDraftNode(activeSession.id, {
+        parent_node_id: parentNodeId,
+        source_handle: isTextParent ? 'text' : undefined,
+        target_handle: isTextParent ? 'text' : parentNodeId ? 'image' : undefined,
+        model_id: modelId,
+        operation,
+        prompt: isTextParent ? parent.prompt : '',
+        aspect_ratio: ((parent?.aspect_ratio as AspectRatio) || '4:5') as AspectRatio,
+        parameters:
+          operation === 'edit' && modelId === 'fast-lightning-img2img' ? { strength: 0.75 } : {},
+      });
+      set({ activeSession: res.session, errorBanner: null });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not create node.' });
+    }
+  },
+
+  addModularNode: async (operation, opts = {}) => {
+    const { activeSession } = get();
+    if (!activeSession) return null;
+
+    const defaultParams = opts.toolParams ?? getNodeDefinition(operation).getDefaultToolParams();
+
+    try {
+      const res = await studioApi.createDraftNode(activeSession.id, {
+        parent_node_id: opts.parentNodeId ?? null,
+        source_handle: opts.sourceHandle ?? null,
+        target_handle: opts.targetHandle ?? null,
+        model_id: 'local-tool',
+        operation,
+        prompt: opts.prompt ?? '',
+        aspect_ratio: '1:1',
+        tool_params: defaultParams,
+        baked_image_data_url: opts.bakedImageDataUrl ?? null,
+        position: opts.position ?? null,
+      });
+      set({ activeSession: res.session, errorBanner: null });
+      return res.node;
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not add modular node.' });
+      return null;
+    }
+  },
+
+  connectCanvasEdge: async (sourceId, targetId, sourceHandle, targetHandle) => {
+    const { activeSession } = get();
+    if (!activeSession || sourceId === targetId) return;
+
+    const targetNodeObj = activeSession.nodes.find((n) => n.id === targetId);
+    const sourceNodeObj = activeSession.nodes.find((n) => n.id === sourceId);
+    if (!sourceNodeObj || !targetNodeObj) return;
+
+    const existingSlots = new Set(
+      activeSession.edges
+        .filter((e) => e.target === targetId && e.target_handle)
+        .map((e) => e.target_handle as string),
+    );
+
+    const resolution = getNodeDefinition(targetNodeObj.operation).resolveConnectTargetHandle(
+      targetHandle,
+      sourceNodeObj.operation,
+      existingSlots,
+    );
+    if (!resolution.handle) {
+      if (resolution.error) set({ errorBanner: resolution.error });
+      return;
+    }
+
+    const resolvedHandle = resolution.handle;
+    set({
+      activeSession: applyOptimisticConnect(
+        activeSession,
+        sourceNodeObj,
+        targetId,
+        sourceHandle,
+        resolvedHandle,
+      ),
+    });
+
+    try {
+      const updated = await studioApi.connectEdge(activeSession.id, {
+        source: sourceId,
+        target: targetId,
+        source_handle: sourceHandle ?? null,
+        target_handle: resolvedHandle,
+        operation: resolvedHandle,
+      });
+      const sourceNode = updated.nodes.find((n) => n.id === sourceId);
+      const targetNode = updated.nodes.find((n) => n.id === targetId);
+      if (sourceNode?.operation === 'text' && targetNode) {
+        set({ activeSession: updated });
+        if (targetNode.operation === 'add_text_styled') {
+          get().updateLocalNodeData(targetId, {
+            prompt: sourceNode.prompt,
+            tool_params: { ...(targetNode.tool_params ?? {}), text: sourceNode.prompt },
+          });
+        } else {
+          get().updateLocalNodeData(targetId, { prompt: sourceNode.prompt });
+        }
+        await get().persistNodePatch(targetId);
+      } else {
+        set({ activeSession: updated });
+      }
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not connect nodes.' });
+    }
+  },
+
+  disconnectCanvasEdge: async (edgeId) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    set({ activeSession: applyOptimisticDisconnect(activeSession, edgeId) });
+    try {
+      const updated = await studioApi.disconnectEdge(activeSession.id, edgeId);
+      set({ activeSession: updated });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not remove connection.' });
+    }
+  },
+
+  updateToolNodeParams: async (nodeId, toolParams, bakedImageDataUrl = null) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    get().updateLocalNodeData(nodeId, { tool_params: toolParams });
+    try {
+      const res = await studioApi.updateNode(activeSession.id, nodeId, {
+        tool_params: toolParams,
+        baked_image_data_url: bakedImageDataUrl,
+      });
+      set({ activeSession: res.session });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not save tool parameters.' });
+    }
+  },
+
+  updateLocalNodeData: (nodeId, patch) =>
+    set((state) => {
+      if (!state.activeSession) return state;
+      return {
+        activeSession: applyLocalNodePatch(state.activeSession, state.models, nodeId, patch),
+      };
+    }),
+
+  persistNodePatch: async (nodeId) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    const node = activeSession.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    try {
+      if (node.operation === 'upload') {
+        await studioApi.updateNode(activeSession.id, nodeId, { label: node.label });
+        return;
+      }
+      await studioApi.updateNode(activeSession.id, nodeId, {
+        label: node.label,
+        model_id: node.model_id,
+        operation: node.operation,
+        prompt: node.prompt,
+        aspect_ratio: (node.aspect_ratio as AspectRatio) || '1:1',
+        parameters: node.parameters,
+        tool_params: node.tool_params,
+      });
+    } catch {
+      // Non-blocking background sync
+    }
+  },
+
+  updateNodePositionLocal: (nodeId, position) =>
+    set((state) => {
+      if (!state.activeSession) return state;
+      return {
+        activeSession: {
+          ...state.activeSession,
+          nodes: state.activeSession.nodes.map((n) =>
+            n.id === nodeId ? { ...n, position } : n,
+          ),
+        },
+      };
+    }),
+
+  persistNodePositions: async (positions) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    try {
+      await studioApi.patchSession(activeSession.id, { node_positions: positions });
+    } catch {
+      // Non-blocking position sync
+    }
+  },
+
+  autoLayoutCanvas: async () => {
+    const { activeSession } = get();
+    if (!activeSession || activeSession.nodes.length === 0) return;
+    const positions = computeDagrePositions(activeSession.nodes, activeSession.edges);
+    set({
+      activeSession: {
+        ...activeSession,
+        nodes: activeSession.nodes.map((n) =>
+          positions[n.id] ? { ...n, position: positions[n.id] } : n,
+        ),
+      },
+    });
+    await get().persistNodePositions(positions);
+  },
+
+  deleteCanvasNode: async (nodeId) => {
+    const { activeSession } = get();
+    if (!activeSession) return;
+    const remainingNodes = activeSession.nodes.filter((n) => n.id !== nodeId);
+    const remainingEdges = activeSession.edges.filter(
+      (e) => e.source !== nodeId && e.target !== nodeId,
+    );
+    set((state) => ({
+      activeSession: {
+        ...activeSession,
+        nodes: remainingNodes,
+        edges: remainingEdges,
+        selected_node_id:
+          activeSession.selected_node_id === nodeId
+            ? remainingNodes[remainingNodes.length - 1]?.id ?? null
+            : activeSession.selected_node_id,
+      },
+      compareNodeIds: state.compareNodeIds.filter((id) => id !== nodeId),
+    }));
+    try {
+      const updated = await studioApi.deleteNode(activeSession.id, nodeId);
+      set({ activeSession: updated });
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not delete node.' });
+    }
+  },
+});
