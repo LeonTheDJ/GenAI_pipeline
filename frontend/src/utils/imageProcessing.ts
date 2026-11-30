@@ -23,7 +23,7 @@ export const DEFAULT_ADD_TEXT_STYLED: AddTextStyledParams = {
   color: '#FFFFFF',
   fontFamily: 'Archivo Variable, sans-serif',
   fontWeight: '700',
-  bold: true,
+  bold: false,
   italic: false,
   align: 'center',
   scale: 1.0,

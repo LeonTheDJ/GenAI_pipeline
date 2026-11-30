@@ -148,10 +148,24 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         if req.parent_node_id
         else None
     )
+    is_text_parent = parent_node is not None and parent_node.operation == "text"
+    is_text_target = req.target_handle == "text" or is_text_parent
+    effective_parent_id = None if is_text_target else req.parent_node_id
+    effective_source_handle = req.source_handle or ("text" if is_text_parent else None)
+    effective_target_handle = req.target_handle or (
+        "text"
+        if is_text_parent
+        else ("image" if not is_utility and effective_parent_id else None)
+    )
+
     step_idx = len(session.nodes) + 1
     node_id = f"node_{uuid.uuid4().hex[:10]}"
     pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
-    source_preview = req.source_image_url or (parent_node.image_url if parent_node else None)
+    source_preview = (
+        None
+        if is_text_target
+        else (req.source_image_url or (parent_node.image_url if parent_node else None))
+    )
 
     if is_utility:
         image_url = None
@@ -164,7 +178,7 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         draft = GenerationNode(
             id=node_id,
             session_id=session.id,
-            parent_node_id=req.parent_node_id,
+            parent_node_id=effective_parent_id,
             step_index=step_idx,
             label=f"Step {step_idx} • {_operation_title(req.operation)}",
             operation=req.operation,
@@ -202,7 +216,7 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         draft = GenerationNode(
             id=node_id,
             session_id=session.id,
-            parent_node_id=req.parent_node_id,
+            parent_node_id=effective_parent_id,
             step_index=step_idx,
             label=f"Step {step_idx} • {_operation_title(req.operation)}",
             operation=req.operation,
@@ -229,8 +243,8 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         req.parent_node_id,
         draft.id,
         req.operation,
-        source_handle=req.source_handle,
-        target_handle=req.target_handle,
+        source_handle=effective_source_handle,
+        target_handle=effective_target_handle,
     )
     session.selected_node_id = draft.id
     session_storage.save_session(session)
@@ -274,6 +288,20 @@ async def update_node(
         )
     if req.prompt is not None:
         node.prompt = req.prompt
+        if node.operation == "text":
+            downstream_ids = {
+                e.target
+                for e in session.edges
+                if e.source == node.id and e.target_handle == "text"
+            }
+            for downstream in session.nodes:
+                if downstream.id in downstream_ids:
+                    downstream.prompt = req.prompt
+                    if downstream.operation == "add_text_styled":
+                        downstream.tool_params = {
+                            **(downstream.tool_params or {}),
+                            "text": req.prompt,
+                        }
     if req.aspect_ratio is not None:
         node.aspect_ratio = req.aspect_ratio
         if node.operation not in UTILITY_OPERATIONS:
@@ -360,6 +388,7 @@ async def generate_image(
 
     # For existing canvas nodes, prefer the active wired non-text incoming edge as source of truth
     effective_parent_id = req.parent_node_id
+    effective_prompt = req.prompt.strip()
     if existing_node:
         node_by_id = {n.id: n for n in session.nodes}
         wired_image_edge = next(
@@ -369,12 +398,32 @@ async def generate_image(
                 if e.target == existing_node.id
                 and e.source in node_by_id
                 and node_by_id[e.source].operation != "text"
-                and (existing_node.operation != "blend" or e.target_handle in (None, "image_1", "input"))
+                and e.target_handle in (None, "image", "input", "image_1")
+            ),
+            None,
+        )
+        wired_text_edge = next(
+            (
+                e
+                for e in reversed(session.edges)
+                if e.target == existing_node.id
+                and e.source in node_by_id
+                and node_by_id[e.source].operation == "text"
+                and e.target_handle == "text"
             ),
             None,
         )
         if wired_image_edge:
             effective_parent_id = wired_image_edge.source
+        elif existing_node.parent_node_id is None and not req.source_image_url:
+            effective_parent_id = None
+
+        if wired_text_edge:
+            text_node = node_by_id[wired_text_edge.source]
+            if text_node.prompt.strip():
+                effective_prompt = text_node.prompt.strip()
+
+    req_for_adapter = req.model_copy(update={"prompt": effective_prompt})
 
     parent_node = (
         next((n for n in session.nodes if n.id == effective_parent_id), None)
@@ -388,7 +437,7 @@ async def generate_image(
     display_source_url = req.source_image_url or (parent_node.image_url if parent_node else None)
 
     try:
-        adapter.validate_request(req, resolved_source_for_fal)
+        adapter.validate_request(req_for_adapter, resolved_source_for_fal)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -405,7 +454,7 @@ async def generate_image(
         target_node.provider = adapter.descriptor.provider
         target_node.cost_tier = adapter.descriptor.cost_tier
         target_node.estimated_cost_eur = adapter.descriptor.estimated_cost_eur
-        target_node.prompt = req.prompt.strip()
+        target_node.prompt = effective_prompt
         target_node.aspect_ratio = req.aspect_ratio
         target_node.effective_aspect_ratio = effective_ratio
         target_node.aspect_ratio_note = ratio_note
@@ -432,7 +481,7 @@ async def generate_image(
             provider=adapter.descriptor.provider,
             cost_tier=adapter.descriptor.cost_tier,
             estimated_cost_eur=adapter.descriptor.estimated_cost_eur,
-            prompt=req.prompt.strip(),
+            prompt=effective_prompt,
             aspect_ratio=req.aspect_ratio,
             effective_aspect_ratio=effective_ratio,
             aspect_ratio_note=ratio_note,
@@ -443,7 +492,14 @@ async def generate_image(
         )
         session.nodes.append(target_node)
 
-    session_storage.ensure_edge(session, effective_parent_id, target_node.id, req.operation)
+    if effective_parent_id:
+        session_storage.ensure_edge(
+            session,
+            effective_parent_id,
+            target_node.id,
+            req.operation,
+            target_handle="image",
+        )
     session.selected_node_id = target_node.id
     session_storage.save_session(session)
 
@@ -451,7 +507,7 @@ async def generate_image(
     ACTIVE_RUNNING_NODES.add(target_node.id)
     try:
         output = await adapter.execute(
-            req=req,
+            req=req_for_adapter,
             api_key=api_key,
             resolved_source_image=resolved_source_for_fal,
         )
@@ -510,6 +566,20 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
     session = session_storage.get_session(session_id)
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    source_node = next((n for n in session.nodes if n.id == req.source), None)
+    target_node = next((n for n in session.nodes if n.id == req.target), None)
+    if source_node and target_node:
+        if source_node.operation == "text" and req.target_handle not in (None, "text"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Text nodes can only connect to a 'text' input handle.",
+            )
+        if source_node.operation != "text" and req.target_handle == "text":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only Text nodes can connect to a 'text' input handle.",
+            )
+
     session_storage.ensure_edge(
         session,
         req.source,
@@ -518,8 +588,6 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
         source_handle=req.source_handle,
         target_handle=req.target_handle,
     )
-    source_node = next((n for n in session.nodes if n.id == req.source), None)
-    target_node = next((n for n in session.nodes if n.id == req.target), None)
     is_primary_image_handle = req.target_handle in (None, "input", "image", "image_1", "base_image")
     if (
         target_node
@@ -533,6 +601,15 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
             target_node.source_image_url = source_node.image_url
         if input_changed and target_node.status == "completed" and target_node.operation not in UTILITY_OPERATIONS - {"remove_bg"}:
             target_node.status = "draft"
+    elif (
+        target_node
+        and source_node
+        and source_node.operation == "text"
+        and req.target_handle == "text"
+    ):
+        target_node.prompt = source_node.prompt
+        if target_node.operation == "add_text_styled":
+            target_node.tool_params = {**(target_node.tool_params or {}), "text": source_node.prompt}
     return session_storage.save_session(session)
 
 
@@ -545,8 +622,10 @@ async def disconnect_edge(session_id: str, edge_id: str) -> SessionGraph:
     session.edges = [e for e in session.edges if e.id != edge_id]
     for rem in removed_edges:
         target_node = next((n for n in session.nodes if n.id == rem.target), None)
-        if target_node and target_node.parent_node_id == rem.source:
+        is_image_handle = rem.target_handle in (None, "input", "image", "image_1", "base_image")
+        if target_node and is_image_handle and target_node.parent_node_id == rem.source:
             target_node.parent_node_id = None
+            target_node.source_image_url = None
     return session_storage.save_session(session)
 
 

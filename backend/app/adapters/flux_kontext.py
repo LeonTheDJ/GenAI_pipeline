@@ -25,7 +25,7 @@ class FluxKontextAdapter(BaseImageModelAdapter):
         cost_tier="studio",
         estimated_cost_eur=0.04,
         cost_label="~0.04 EUR / img",
-        supported_operations=["edit"],
+        supported_operations=["edit", "variation"],
         requires_source_image=True,
         supported_aspect_ratios=["1:1", "4:5", "16:9", "9:16", "4:3", "3:4"],
         aspect_ratio_fallbacks={"4:5": "3:4"},

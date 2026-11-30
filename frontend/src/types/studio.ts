@@ -27,6 +27,19 @@ export const OPERATION_TITLES: Record<NodeOperation, string> = {
   blend: 'Blend Images',
 };
 
+export type RefineQuality = 'medium' | 'high';
+
+export const REFINE_QUALITY_MODELS: Record<RefineQuality, string> = {
+  medium: 'fast-lightning-img2img',
+  high: 'flux-kontext',
+};
+
+export function resolveQualitySelection(modelId: string): RefineQuality | 'custom' {
+  if (modelId === 'fast-lightning-img2img') return 'medium';
+  if (modelId === 'flux-kontext') return 'high';
+  return 'custom';
+}
+
 export function formatDefaultStepDescription(node: {
   step_index: number;
   operation: NodeOperation;

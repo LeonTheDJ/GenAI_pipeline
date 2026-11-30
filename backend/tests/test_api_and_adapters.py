@@ -587,3 +587,145 @@ def test_bidirectional_step_node_label_rename_persists(
         },
     ).json()["node"]
     assert rerun["label"] == "Hero Campaign Key Visual"
+
+
+def test_dual_image_and_text_wiring_and_text_only_model_validation(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    captured_calls: list[dict[str, Any]] = []
+
+    async def fake_subscribe(
+        self: Any,
+        application: str,
+        arguments: dict[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        captured_calls.append({"endpoint": application, "arguments": arguments})
+        return {
+            "images": [{"url": TINY_PNG_DATA_URI, "width": 512, "height": 512}],
+            "seed": 99,
+        }
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", fake_subscribe)
+
+    up = test_client.post(
+        "/api/uploads",
+        files={"file": ("ref.png", TINY_PNG_BYTES, "image/png")},
+    ).json()
+    sid = up["session"]["id"]
+    img_id = up["node"]["id"]
+
+    txt_1 = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "text", "prompt": "Moody studio lighting"},
+    ).json()["node"]
+    txt_2 = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "text", "prompt": "Warm golden hour rim light"},
+    ).json()["node"]
+
+    base_gen = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "generate", "model_id": "flux-schnell", "prompt": ""},
+    ).json()["node"]
+    edit_node = test_client.post(
+        f"/api/sessions/{sid}/nodes",
+        json={"operation": "edit", "model_id": "fast-lightning-img2img", "prompt": ""},
+    ).json()["node"]
+
+    # Connect image + text simultaneously on Base Generation
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": img_id, "target": base_gen["id"], "target_handle": "image"},
+    )
+    g_base = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": txt_1["id"], "target": base_gen["id"], "target_handle": "text"},
+    ).json()
+    base_edges = {e["target_handle"]: e for e in g_base["edges"] if e["target"] == base_gen["id"]}
+    assert len(base_edges) == 2
+    assert base_edges["image"]["source"] == img_id
+    assert base_edges["text"]["source"] == txt_1["id"]
+
+    # Replacing text wire preserves image wire; updating text node propagates prompt
+    g_base2 = test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": txt_2["id"], "target": base_gen["id"], "target_handle": "text"},
+    ).json()
+    base_edges2 = {e["target_handle"]: e for e in g_base2["edges"] if e["target"] == base_gen["id"]}
+    assert base_edges2["image"]["source"] == img_id
+    assert base_edges2["text"]["source"] == txt_2["id"]
+    base_updated = next(n for n in g_base2["nodes"] if n["id"] == base_gen["id"])
+    assert base_updated["prompt"] == "Warm golden hour rim light"
+
+    # Running Base Generation with text-only model while image is wired fails with 400
+    bad_run = test_client.post(
+        "/api/generate",
+        json={
+            "session_id": sid,
+            "node_id": base_gen["id"],
+            "model_id": "flux-schnell",
+            "operation": "generate",
+            "prompt": "Warm golden hour rim light",
+            "aspect_ratio": "1:1",
+        },
+    )
+    assert bad_run.status_code == 400
+    assert "text-to-image only" in bad_run.json()["detail"]
+
+    # Disconnecting the image wire clears parent_node_id while preserving text wire
+    img_edge_id = base_edges2["image"]["id"]
+    g_after_unwire = test_client.delete(f"/api/sessions/{sid}/edges/{img_edge_id}").json()
+    base_after_unwire = next(n for n in g_after_unwire["nodes"] if n["id"] == base_gen["id"])
+    assert base_after_unwire["parent_node_id"] is None
+    assert base_after_unwire["source_image_url"] is None
+
+    # Now Base Generation succeeds with text-only model
+    ok_base = test_client.post(
+        "/api/generate",
+        json={
+            "session_id": sid,
+            "node_id": base_gen["id"],
+            "model_id": "flux-schnell",
+            "operation": "generate",
+            "prompt": "Warm golden hour rim light",
+            "aspect_ratio": "1:1",
+        },
+    )
+    assert ok_base.status_code == 200
+    assert "image_url" not in captured_calls[-1]["arguments"]
+
+    # Instructional Edit node accepts both image + text wires and executes with all 3 Img2Img models
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": img_id, "target": edit_node["id"], "target_handle": "image"},
+    )
+    test_client.post(
+        f"/api/sessions/{sid}/edges",
+        json={"source": txt_2["id"], "target": edit_node["id"], "target_handle": "text"},
+    )
+    # Updating txt_2 propagates live to edit_node
+    test_client.patch(
+        f"/api/sessions/{sid}/nodes/{txt_2['id']}",
+        json={"prompt": "Restyle as a comic book illustration"},
+    )
+    sess_after_txt_patch = test_client.get(f"/api/sessions/{sid}").json()
+    edit_after_patch = next(n for n in sess_after_txt_patch["nodes"] if n["id"] == edit_node["id"])
+    assert edit_after_patch["prompt"] == "Restyle as a comic book illustration"
+
+    for model_id in ("fast-lightning-img2img", "flux-dev-img2img", "flux-kontext"):
+        res = test_client.post(
+            "/api/generate",
+            json={
+                "session_id": sid,
+                "node_id": edit_node["id"],
+                "model_id": model_id,
+                "operation": "edit",
+                "prompt": "stale prompt",
+                "aspect_ratio": "1:1",
+            },
+        )
+        assert res.status_code == 200
+        assert captured_calls[-1]["arguments"]["prompt"] == "Restyle as a comic book illustration"
+        assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")

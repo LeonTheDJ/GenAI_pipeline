@@ -59,6 +59,12 @@ class BaseImageModelAdapter(ABC):
             raise ValueError(
                 f"{self.descriptor.name} requires a parent or uploaded reference image."
             )
+        if not self.descriptor.requires_source_image and resolved_source_image:
+            raise ValueError(
+                f"{self.descriptor.name} is text-to-image only and does not support a wired image input. "
+                "Select an Img2Img model (SDXL Lightning Img2Img, FLUX.1 Dev Img2Img, or FLUX.1 Kontext [Pro]) "
+                "or disconnect the image wire."
+            )
 
     @abstractmethod
     def build_fal_arguments(

@@ -12,8 +12,11 @@ import {
 import { useStudioStore } from '../../store/useStudioStore';
 import {
   formatDefaultStepDescription,
+  REFINE_QUALITY_MODELS,
+  resolveQualitySelection,
   type AspectRatio,
   type GenerationNode,
+  type RefineQuality,
 } from '../../types/studio';
 
 export type GenerationCardFlowData = {
@@ -27,6 +30,7 @@ const RATIOS: AspectRatio[] = ['1:1', '4:5', '16:9', '9:16', '4:3', '3:4'];
 
 function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>) {
   const { record, isSelected } = data;
+  const activeSession = useStudioStore((s) => s.activeSession);
   const models = useStudioStore((s) => s.models);
   const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
@@ -44,8 +48,20 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
   const modelDesc = models.find((m) => m.id === record.model_id);
   const budgetModels = models.filter((m) => m.cost_tier === 'budget');
   const studioModels = models.filter((m) => m.cost_tier === 'studio');
+  const img2imgModels = models.filter((m) => m.requires_source_image);
+  const isEditOrVariation = record.operation === 'edit' || record.operation === 'variation';
+  const qualitySelection = resolveQualitySelection(record.model_id);
   const isCompared = compareNodeIds.includes(record.id);
   const isUpload = record.operation === 'upload';
+
+  const incomingEdges = (activeSession?.edges ?? []).filter((e) => e.target === record.id);
+  const wiredTextEdge = [...incomingEdges].reverse().find((e) => {
+    const src = activeSession?.nodes.find((n) => n.id === e.source);
+    return src?.operation === 'text' || e.target_handle === 'text';
+  });
+  const wiredTextNode = wiredTextEdge
+    ? activeSession?.nodes.find((n) => n.id === wiredTextEdge.source) ?? null
+    : null;
 
   useEffect(() => {
     updateNodeInternals(record.id);
@@ -162,21 +178,30 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
         <div className="-mx-3.5 flex items-start justify-between border-y border-brand-border/60 bg-brand-canvas/40 py-1.5">
           <div className="flex flex-col gap-1.5">
             {!isUpload && (
-              <div className="relative flex h-5 items-center pl-4 pr-2">
-                <Handle
-                  type="target"
-                  position={Position.Left}
-                  id="input"
-                  style={{ top: '50%', left: 0 }}
-                  title="Single Input (Image or Text Prompt — 1 wire)"
-                  className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
-                />
-                <span className="text-[11px] font-semibold text-brand-ink">
-                  {record.operation === 'edit' || record.operation === 'variation'
-                    ? 'image'
-                    : 'image / text'}
-                </span>
-              </div>
+              <>
+                <div className="relative flex h-5 items-center pl-4 pr-2">
+                  <Handle
+                    type="target"
+                    position={Position.Left}
+                    id="image"
+                    style={{ top: '50%', left: 0 }}
+                    title="Image Input (1 wire)"
+                    className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-white"
+                  />
+                  <span className="text-[11px] font-semibold text-brand-ink">image</span>
+                </div>
+                <div className="relative flex h-5 items-center pl-4 pr-2">
+                  <Handle
+                    type="target"
+                    position={Position.Left}
+                    id="text"
+                    style={{ top: '50%', left: 0 }}
+                    title="Text Prompt Input (1 wire)"
+                    className="!h-3.5 !w-3.5 !border-2 !border-brand-petrol !bg-brand-mint"
+                  />
+                  <span className="text-[11px] font-semibold text-brand-ink">text</span>
+                </div>
+              </>
             )}
           </div>
 
@@ -202,35 +227,68 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
 
         {!isUpload ? (
           <>
-            {/* Model & Aspect Ratio Selectors */}
+            {/* Model / Quality & Aspect Ratio Selectors */}
             <div className="nodrag grid grid-cols-3 gap-2">
               <div className="col-span-2">
-                <label className="block text-[10px] font-bold uppercase text-brand-muted">
-                  Model
-                </label>
-                <select
-                  value={record.model_id}
-                  onChange={(e) => {
-                    updateLocalNodeData(record.id, { model_id: e.target.value });
-                    void persistNodePatch(record.id);
-                  }}
-                  className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
-                >
-                  <optgroup label="Budget Test Tier (~0.001–0.003 EUR)">
-                    {budgetModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.cost_label})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Studio Pro Tier (~0.03–0.04 EUR)">
-                    {studioModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.cost_label})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+                {isEditOrVariation ? (
+                  <>
+                    <label className="block text-[10px] font-bold uppercase text-brand-muted">
+                      Quality
+                    </label>
+                    <select
+                      value={qualitySelection}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== 'medium' && val !== 'high') return;
+                        const q = val as RefineQuality;
+                        updateLocalNodeData(record.id, {
+                          model_id: REFINE_QUALITY_MODELS[q],
+                          operation: 'edit',
+                          parameters: q === 'medium' ? { strength: 0.75 } : {},
+                        });
+                        void persistNodePatch(record.id);
+                      }}
+                      className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+                    >
+                      <option value="medium">Medium (SDXL Lightning)</option>
+                      <option value="high">High (Kontext Pro)</option>
+                      {qualitySelection === 'custom' && modelDesc ? (
+                        <option value="custom" disabled>
+                          Custom ({modelDesc.name})
+                        </option>
+                      ) : null}
+                    </select>
+                  </>
+                ) : (
+                  <>
+                    <label className="block text-[10px] font-bold uppercase text-brand-muted">
+                      Model
+                    </label>
+                    <select
+                      value={record.model_id}
+                      onChange={(e) => {
+                        updateLocalNodeData(record.id, { model_id: e.target.value });
+                        void persistNodePatch(record.id);
+                      }}
+                      className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+                    >
+                      <optgroup label="Budget Test Tier (~0.001–0.003 EUR)">
+                        {budgetModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.cost_label})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Studio Pro Tier (~0.03–0.04 EUR)">
+                        {studioModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.cost_label})
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </>
+                )}
               </div>
 
               <div>
@@ -258,21 +316,29 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
 
             {/* Prompt / Edit Instruction Input */}
             <div>
-              <label className="block text-[10px] font-bold uppercase text-brand-muted">
-                {record.operation === 'edit' ? 'Edit Instruction' : 'Prompt'}
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-[10px] font-bold uppercase text-brand-muted">
+                  {isEditOrVariation ? 'Edit Instruction' : 'Prompt'}
+                </label>
+                {wiredTextNode ? (
+                  <span className="text-[10px] font-semibold text-brand-petrol">
+                    Wired from #{wiredTextNode.step_index}
+                  </span>
+                ) : null}
+              </div>
               <textarea
                 rows={2}
-                value={record.prompt}
+                value={wiredTextNode ? wiredTextNode.prompt : record.prompt}
+                disabled={Boolean(wiredTextNode)}
                 onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
                 onBlur={() => void persistNodePatch(record.id)}
                 placeholder="Describe visual output or scene edit..."
-                className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none"
+                className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
               />
             </div>
 
             {/* Collapsible Power-User Advanced Parameters Drawer */}
-            {modelDesc && modelDesc.advanced_parameters.length > 0 ? (
+            {isEditOrVariation || (modelDesc && modelDesc.advanced_parameters.length > 0) ? (
               <div className="nodrag nowheel rounded-btn border border-brand-border bg-brand-canvas/50 p-2.5">
                 <button
                   type="button"
@@ -289,7 +355,33 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
 
                 {expandedParams ? (
                   <div className="mt-2.5 space-y-2.5 border-t border-brand-border pt-2.5">
-                    {modelDesc.advanced_parameters.map((spec) => {
+                    {isEditOrVariation ? (
+                      <div>
+                        <label className="block text-[11px] font-medium text-brand-muted">
+                          Img2Img Model
+                        </label>
+                        <select
+                          value={record.model_id}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            updateLocalNodeData(record.id, {
+                              model_id: nextId,
+                              operation: 'edit',
+                              parameters: nextId === 'flux-kontext' ? {} : { strength: 0.75 },
+                            });
+                            void persistNodePatch(record.id);
+                          }}
+                          className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs font-semibold"
+                        >
+                          {img2imgModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} ({m.cost_label})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : null}
+                    {modelDesc?.advanced_parameters.map((spec) => {
                       const currentVal = record.parameters?.[spec.key];
 
                       if (spec.param_type === 'slider') {
@@ -429,8 +521,8 @@ function GenerationCardNodeComponent({ data }: NodeProps<GenerationCardFlowNode>
             <>
               <button
                 type="button"
-                onClick={() => void addCanvasDraftNode(record.id, 'variation')}
-                title="Branch a child variation node from this output"
+                onClick={() => void addCanvasDraftNode(record.id, 'edit')}
+                title="Branch a child Refine/Restyle node from this output"
                 className="nodrag inline-flex items-center gap-1 rounded-btn border border-brand-petrol bg-brand-mintSoft px-2.5 py-2 text-xs font-bold text-brand-petrol hover:bg-brand-mint"
               >
                 <GitBranchPlus className="h-3.5 w-3.5" />

@@ -12,3 +12,10 @@
 10. Erster Prototyp
 11. Erstellung der nodes Color Correct, Image Blend, text, image load und remove background
 12. Shortcuts implementiert für nodes Canavas und Verbindung zu Studio Seite geschaffen. Beschränkung für Inputs: Es darf immer nur einen geben.
+13. remove background changed by adding ai background removal
+14. restructured UI. Effect Settings on left side and improved zooming in canvas
+15. Nodes added: Blur, Add Text, multidot wiring 
+16. added zooming capability in studio
+17. changed position of in and output, naming input and outputs
+18. refresh UI button due to bad behaviour of UI
+19. fixed blend node bug: Not synch between studio and canvas and not giving correct output without refreshing

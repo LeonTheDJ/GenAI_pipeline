@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Columns2,
   Download,
@@ -11,7 +13,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  SlidersHorizontal,
   Sparkles,
   Upload,
   X,
@@ -19,8 +20,11 @@ import {
 import { useStudioStore } from '../../store/useStudioStore';
 import {
   formatDefaultStepDescription,
+  REFINE_QUALITY_MODELS,
+  resolveQualitySelection,
   type AspectRatio,
   type CostTier,
+  type RefineQuality,
 } from '../../types/studio';
 import { CopilotSlot } from '../copilot/CopilotSlot';
 import {
@@ -81,6 +85,7 @@ export function StudioView() {
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
 
   const [tierFilter, setTierFilter] = useState<'all' | CostTier>('all');
+  const [showRefineAdvanced, setShowRefineAdvanced] = useState(false);
   const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
   const [toolPreviewUrl, setToolPreviewUrl] = useState<string | null>(null);
   const [showMaskOnStage, setShowMaskOnStage] = useState(false);
@@ -123,25 +128,20 @@ export function StudioView() {
   const visibleModels = models.filter((m) =>
     tierFilter === 'all' ? true : m.cost_tier === tierFilter,
   );
+  const img2imgModels = models.filter((m) => m.requires_source_image);
+  const isRefineMode = Boolean(
+    composer.parentNodeId && (composer.operation === 'edit' || composer.operation === 'variation'),
+  );
+  const qualitySelection = resolveQualitySelection(composer.modelId);
 
   const mappedFallbackRatio = activeModel?.aspect_ratio_fallbacks?.[composer.aspectRatio];
 
   const styleParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'style_preset');
   const strengthParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'strength');
 
-  const promptLabel =
-    composer.operation === 'edit'
-      ? 'Edit Instruction'
-      : composer.operation === 'variation'
-        ? 'Variation Prompt'
-        : 'Prompt';
+  const promptLabel = isRefineMode ? 'Refine / Restyle Prompt' : 'Prompt';
 
-  const ctaLabel =
-    composer.operation === 'edit'
-      ? 'Apply Scene Edit'
-      : composer.operation === 'variation'
-        ? 'Generate Variation'
-        : 'Generate Image';
+  const ctaLabel = isRefineMode ? 'Apply Refine / Restyle' : 'Generate Image';
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -167,11 +167,9 @@ export function StudioView() {
               ? selectedNode?.operation === activeStudioTool
                 ? `Edit Step #${selectedNode.step_index}`
                 : 'Tool Settings'
-              : composer.operation === 'edit'
-                ? 'Refine / Restyle (Kontext)'
-                : composer.operation === 'variation'
-                  ? 'Image Variation'
-                  : 'Image Generator'}
+              : isRefineMode
+                ? 'Refine/Restyle (Prompt)'
+                : 'Image Generator'}
           </span>
           <button
             type="button"
@@ -279,7 +277,7 @@ export function StudioView() {
                   }
                   className="mt-1.5 w-full resize-none rounded-btn border border-brand-border bg-white p-3 text-sm leading-relaxed text-brand-ink placeholder:text-brand-subtle focus:border-brand-petrol focus:outline-none focus:ring-1 focus:ring-brand-petrol"
                 />
-                {composer.operation === 'edit' && composer.modelId === 'flux-kontext' ? (
+                {isRefineMode ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {KONTEXT_STYLE_CHIPS.map((chip) => (
                       <button
@@ -375,84 +373,234 @@ export function StudioView() {
             )}
           </div>
 
-          {/* Model Selector with Budget Test vs Studio Tier Tabs */}
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-brand-ink">Model</span>
-              <div className="inline-flex rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[11px] font-semibold">
-                {(
-                  [
-                    { id: 'all', label: 'All (8)' },
-                    { id: 'budget', label: 'Budget Test' },
-                    { id: 'studio', label: 'Studio Pro' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setTierFilter(tab.id)}
-                    className={`rounded-[6px] px-2 py-0.5 transition ${
-                      tierFilter === tab.id
-                        ? 'bg-white text-brand-petrol shadow-sm font-bold'
-                        : 'text-brand-muted hover:text-brand-ink'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+          {/* Model / Quality Selector */}
+          {isRefineMode ? (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="studio-quality-select" className="block text-sm font-bold text-brand-ink">
+                  Quality
+                </label>
+                <select
+                  id="studio-quality-select"
+                  value={qualitySelection}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val !== 'medium' && val !== 'high') return;
+                    const q = val as RefineQuality;
+                    updateComposer({
+                      modelId: REFINE_QUALITY_MODELS[q],
+                      operation: 'edit',
+                      parameters: q === 'medium' ? { strength: 0.75 } : {},
+                    });
+                  }}
+                  className="mt-1.5 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+                >
+                  <option value="medium">Medium — SDXL Lightning Img2Img (~0.0015€)</option>
+                  <option value="high">High — FLUX.1 Kontext [Pro] (~0.04€)</option>
+                  {qualitySelection === 'custom' && activeModel ? (
+                    <option value="custom" disabled>
+                      Custom — {activeModel.name} ({activeModel.cost_label})
+                    </option>
+                  ) : null}
+                </select>
+                {activeModel ? (
+                  <div className="mt-1.5 flex items-center justify-between rounded bg-brand-mintSoft/70 px-2.5 py-1.5 text-[11px] font-semibold text-brand-petrol">
+                    <span>{activeModel.name}</span>
+                    <span>{activeModel.cost_label}</span>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Expandable Advanced Parameters (Img2Img Model Override + Model Params) */}
+              <div className="rounded-btn border border-brand-border bg-brand-canvas/50 p-3">
+                <button
+                  type="button"
+                  onClick={() => setShowRefineAdvanced((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-bold text-brand-ink"
+                >
+                  <span>Advanced Parameters</span>
+                  {showRefineAdvanced ? (
+                    <ChevronUp className="h-4 w-4 text-brand-petrol" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-brand-muted" />
+                  )}
+                </button>
+
+                {showRefineAdvanced ? (
+                  <div className="mt-3 space-y-3 border-t border-brand-border pt-3">
+                    <div>
+                      <label
+                        htmlFor="studio-img2img-model"
+                        className="block text-[11px] font-bold uppercase tracking-wide text-brand-muted"
+                      >
+                        Img2Img Model
+                      </label>
+                      <select
+                        id="studio-img2img-model"
+                        value={composer.modelId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          updateComposer({
+                            modelId: nextId,
+                            operation: 'edit',
+                            parameters: nextId === 'flux-kontext' ? {} : { strength: 0.75 },
+                          });
+                        }}
+                        className="mt-1 w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+                      >
+                        {img2imgModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.cost_label})
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-[10px] text-brand-subtle">
+                        Only models that support image-to-image modification are listed.
+                      </p>
+                    </div>
+
+                    {activeModel?.advanced_parameters.map((spec) => {
+                      const currentVal = composer.parameters?.[spec.key];
+                      if (spec.param_type === 'slider') {
+                        const numVal =
+                          typeof currentVal === 'number'
+                            ? currentVal
+                            : Number(spec.default ?? spec.min_val ?? 1);
+                        return (
+                          <div key={spec.key}>
+                            <div className="flex justify-between text-xs">
+                              <span className="font-medium text-brand-muted">{spec.label}</span>
+                              <span className="font-bold text-brand-petrol">{numVal}</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={spec.min_val ?? 0}
+                              max={spec.max_val ?? 10}
+                              step={spec.step ?? 0.1}
+                              value={numVal}
+                              onChange={(e) =>
+                                updateComposer({
+                                  parameters: {
+                                    ...composer.parameters,
+                                    [spec.key]: parseFloat(e.target.value),
+                                  },
+                                })
+                              }
+                              className="mt-1 w-full"
+                            />
+                            {spec.description ? (
+                              <p className="text-[10px] text-brand-subtle">{spec.description}</p>
+                            ) : null}
+                          </div>
+                        );
+                      }
+                      if (spec.param_type === 'number') {
+                        return (
+                          <div key={spec.key} className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-brand-muted">{spec.label}</span>
+                            <input
+                              type="number"
+                              value={currentVal ?? ''}
+                              placeholder="Random"
+                              onChange={(e) => {
+                                const raw = e.target.value.trim();
+                                updateComposer({
+                                  parameters: {
+                                    ...composer.parameters,
+                                    [spec.key]: raw ? parseInt(raw, 10) : null,
+                                  },
+                                });
+                              }}
+                              className="w-28 rounded border border-brand-border bg-white px-2 py-1 text-right text-xs"
+                            />
+                          </div>
+                        );
+                      }
+                      return null;
+                    })}
+                  </div>
+                ) : null}
               </div>
             </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-brand-ink">Model</span>
+                <div className="inline-flex rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[11px] font-semibold">
+                  {(
+                    [
+                      { id: 'all', label: `All (${models.length})` },
+                      { id: 'budget', label: 'Budget Test' },
+                      { id: 'studio', label: 'Studio Pro' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTierFilter(tab.id)}
+                      className={`rounded-[6px] px-2 py-0.5 transition ${
+                        tierFilter === tab.id
+                          ? 'bg-white text-brand-petrol shadow-sm font-bold'
+                          : 'text-brand-muted hover:text-brand-ink'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <div className="mt-2 space-y-2">
-              {visibleModels.map((model) => {
-                const isSelected = composer.modelId === model.id;
-                const needsSourceButMissing =
-                  model.requires_source_image &&
-                  !composer.parentNodeId &&
-                  !selectedNode?.image_url;
+              <div className="mt-2 space-y-2">
+                {visibleModels.map((model) => {
+                  const isSelected = composer.modelId === model.id;
+                  const needsSourceButMissing =
+                    model.requires_source_image &&
+                    !composer.parentNodeId &&
+                    !selectedNode?.image_url;
 
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    disabled={needsSourceButMissing}
-                    onClick={() => updateComposer({ modelId: model.id })}
-                    className={`w-full rounded-btn border p-3 text-left transition ${
-                      isSelected
-                        ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
-                        : 'border-brand-border bg-white hover:border-brand-petrol/50'
-                    } ${needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-brand-ink">{model.name}</div>
-                        <div className="text-xs text-brand-muted">
-                          {model.tagline} • <span className="text-brand-subtle">{model.provider}</span>
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      disabled={needsSourceButMissing}
+                      onClick={() => updateComposer({ modelId: model.id })}
+                      className={`w-full rounded-btn border p-3 text-left transition ${
+                        isSelected
+                          ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                          : 'border-brand-border bg-white hover:border-brand-petrol/50'
+                      } ${needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-bold text-brand-ink">{model.name}</div>
+                          <div className="text-xs text-brand-muted">
+                            {model.tagline} • <span className="text-brand-subtle">{model.provider}</span>
+                          </div>
                         </div>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                            model.cost_tier === 'budget'
+                              ? 'bg-brand-mint text-brand-petrol'
+                              : 'bg-brand-canvas text-brand-muted'
+                          }`}
+                        >
+                          {model.cost_label}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                          model.cost_tier === 'budget'
-                            ? 'bg-brand-mint text-brand-petrol'
-                            : 'bg-brand-canvas text-brand-muted'
-                        }`}
-                      >
-                        {model.cost_label}
-                      </span>
-                    </div>
-                    {needsSourceButMissing ? (
-                      <p className="mt-1 text-[11px] text-amber-700">
-                        Generate or upload a base image first to use image-to-image editing.
-                      </p>
-                    ) : null}
-                  </button>
-                );
-              })}
+                      {needsSourceButMissing ? (
+                        <p className="mt-1 text-[11px] text-amber-700">
+                          Generate or upload a base image first to use image-to-image editing.
+                        </p>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Contextual Model Parameter (Style Preset or Transformation Strength) */}
-          {styleParamSpec ? (
+          {!isRefineMode && styleParamSpec ? (
             <div>
               <label
                 htmlFor="studio-style-preset"
@@ -479,7 +627,7 @@ export function StudioView() {
             </div>
           ) : null}
 
-          {strengthParamSpec ? (
+          {!isRefineMode && strengthParamSpec ? (
             <div>
               <div className="flex items-center justify-between text-xs">
                 <label htmlFor="studio-strength-slider" className="font-bold text-brand-ink">
@@ -806,19 +954,7 @@ export function StudioView() {
                   className="inline-flex items-center gap-2 rounded-btn bg-brand-cta px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-ctaHover"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
-                  <span>Refine / Restyle (Kontext)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToolPreviewUrl(null);
-                    prepareIterationFromNode(selectedNode, 'variation');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-btn border border-brand-petrol bg-brand-mintSoft px-3.5 py-2.5 text-xs font-bold text-brand-petrol transition hover:bg-brand-mint"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>Budget Img2Img Variation (~0.0015€)</span>
+                  <span>Refine/Restyle (Prompt)</span>
                 </button>
 
                 <button

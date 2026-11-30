@@ -436,79 +436,24 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       return { composer: nextComposer };
     }),
 
-  prepareIterationFromNode: (parentNode, mode) => {
+  prepareIterationFromNode: (parentNode, _mode) => {
     const models = get().models;
     const baseAspectRatio = inferClosestAspectRatio(parentNode);
-    if (mode === 'edit') {
-      const editModel =
-        models.find((m) => m.id === 'flux-kontext')?.id ??
-        models.find((m) => m.id === 'fast-lightning-img2img')?.id ??
-        'flux-kontext';
-      set({
-        viewMode: 'studio',
-        activeStudioTool: 'none',
-        composer: {
-          prompt: '',
-          modelId: editModel,
-          operation: 'edit',
-          aspectRatio: baseAspectRatio,
-          parentNodeId: parentNode.id,
-          parameters: {},
-        },
-      });
-    } else if (mode === 'variation') {
-      const varModel =
-        models.find((m) => m.id === 'fast-lightning-img2img')?.id ??
-        models.find((m) => m.id === 'flux-dev-img2img')?.id ??
-        'fast-lightning-img2img';
-      set({
-        viewMode: 'studio',
-        activeStudioTool: 'none',
-        composer: {
-          prompt: parentNode.operation === 'upload' ? '' : parentNode.prompt,
-          modelId: varModel,
-          operation: 'variation',
-          aspectRatio: baseAspectRatio,
-          parentNodeId: parentNode.id,
-          parameters: { strength: 0.75 },
-        },
-      });
-    } else {
-      // Restyle using a different image-guided model so the source image is actually used
-      let restyleModel = 'flux-dev-img2img';
-      let restyleOp: OperationMode = 'variation';
-      let restyleParams: AdvancedParametersInput = { strength: 0.72 };
+    const defaultModel =
+      models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'fast-lightning-img2img';
 
-      if (parentNode.model_id === 'flux-dev-img2img') {
-        restyleModel = models.find((m) => m.id === 'flux-kontext')?.id ?? 'fast-lightning-img2img';
-        restyleOp = restyleModel === 'flux-kontext' ? 'edit' : 'variation';
-        restyleParams = restyleOp === 'variation' ? { strength: 0.72 } : {};
-      } else if (parentNode.model_id === 'flux-kontext') {
-        restyleModel = models.find((m) => m.id === 'flux-dev-img2img')?.id ?? 'fast-lightning-img2img';
-        restyleOp = 'variation';
-        restyleParams = { strength: 0.72 };
-      } else if (parentNode.cost_tier === 'budget') {
-        restyleModel =
-          parentNode.model_id === 'fast-lightning-img2img'
-            ? models.find((m) => m.id === 'flux-dev-img2img')?.id ?? 'flux-kontext'
-            : models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'flux-dev-img2img';
-        restyleOp = restyleModel === 'flux-kontext' ? 'edit' : 'variation';
-        restyleParams = restyleOp === 'variation' ? { strength: 0.72 } : {};
-      }
-
-      set({
-        viewMode: 'studio',
-        activeStudioTool: 'none',
-        composer: {
-          prompt: parentNode.operation === 'upload' ? '' : parentNode.prompt,
-          modelId: restyleModel,
-          operation: restyleOp,
-          aspectRatio: baseAspectRatio,
-          parentNodeId: parentNode.id,
-          parameters: restyleParams,
-        },
-      });
-    }
+    set({
+      viewMode: 'studio',
+      activeStudioTool: 'none',
+      composer: {
+        prompt: '',
+        modelId: defaultModel,
+        operation: 'edit',
+        aspectRatio: baseAspectRatio,
+        parentNodeId: parentNode.id,
+        parameters: { strength: 0.75 },
+      },
+    });
   },
 
   clearParentIteration: () =>
@@ -528,10 +473,18 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     }),
 
   submitStudioGeneration: async () => {
-    const { composer, activeSession, isGenerating } = get();
+    const { composer, activeSession, isGenerating, models } = get();
     if (isGenerating) return;
     if (!composer.prompt.trim()) {
       set({ errorBanner: 'Please enter a prompt or edit instruction before generating.' });
+      return;
+    }
+
+    const selectedModel = models.find((m) => m.id === composer.modelId);
+    if (composer.parentNodeId && selectedModel && !selectedModel.requires_source_image) {
+      set({
+        errorBanner: `${selectedModel.name} is text-to-image only and cannot process a parent image. Choose an Img2Img model or detach the parent image.`,
+      });
       return;
     }
 
@@ -600,30 +553,35 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       ? activeSession.nodes.find((n) => n.id === parentNodeId) ?? null
       : null;
 
-    let operation: OperationMode = presetMode ?? (parent?.image_url ? 'variation' : 'generate');
-    let modelId = 'sana';
+    const isTextParent = parent?.operation === 'text';
+    const hasImageParent = Boolean(parent?.image_url) && !isTextParent;
+    let operation: OperationMode =
+      presetMode ?? (hasImageParent ? 'edit' : 'generate');
+    if (operation === 'variation') {
+      operation = 'edit';
+    }
 
+    let modelId = 'sana';
     if (operation === 'edit') {
-      modelId = 'flux-kontext';
-    } else if (operation === 'variation') {
-      modelId = 'fast-lightning-img2img';
+      modelId =
+        models.find((m) => m.id === 'fast-lightning-img2img')?.id ??
+        'fast-lightning-img2img';
     } else {
       modelId = models.find((m) => m.id === 'flux-schnell')?.id ?? 'sana';
     }
 
-    const initialPrompt =
-      operation === 'variation' && parent && parent.operation !== 'upload'
-        ? parent.prompt
-        : '';
+    const initialPrompt = isTextParent ? parent.prompt : '';
 
     try {
       const res = await studioApi.createDraftNode(activeSession.id, {
         parent_node_id: parentNodeId,
+        source_handle: isTextParent ? 'text' : undefined,
+        target_handle: isTextParent ? 'text' : parentNodeId ? 'image' : undefined,
         model_id: modelId,
         operation,
         prompt: initialPrompt,
         aspect_ratio: ((parent?.aspect_ratio as AspectRatio) || '4:5') as AspectRatio,
-        parameters: operation === 'variation' ? { strength: 0.75 } : {},
+        parameters: operation === 'edit' && modelId === 'fast-lightning-img2img' ? { strength: 0.75 } : {},
       });
       set({ activeSession: res.session, errorBanner: null });
     } catch (err) {
@@ -694,11 +652,33 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       resolvedHandle = targetHandle === 'mask' ? 'mask' : 'image';
     } else if (targetOp === 'add_text_styled') {
       resolvedHandle = targetHandle === 'text' || isTextSource ? 'text' : 'image';
+    } else if (targetOp === 'generate' || targetOp === 'edit' || targetOp === 'variation') {
+      if (isTextSource) {
+        if (targetHandle && targetHandle !== 'text') {
+          set({ errorBanner: 'Text Prompt nodes can only connect to the "text" input.' });
+          return;
+        }
+        resolvedHandle = 'text';
+      } else {
+        if (targetHandle === 'text') {
+          set({ errorBanner: 'Only Text Prompt nodes can connect to the "text" input.' });
+          return;
+        }
+        resolvedHandle = 'image';
+      }
     }
+
+    const canonicalSlot = (h?: string | null) => {
+      if (h === 'image_2' || h === 'layer_image') return 'image_2';
+      if (h === 'mask') return 'mask';
+      if (h === 'text') return 'text';
+      return 'primary';
+    };
+    const incomingSlot = canonicalSlot(resolvedHandle);
 
     // Optimistic wire replacement on that specific target dot
     const filteredEdges = activeSession.edges.filter(
-      (e) => !(e.target === targetId && (e.target_handle || resolvedHandle) === resolvedHandle),
+      (e) => !(e.target === targetId && canonicalSlot(e.target_handle) === incomingSlot),
     );
 
     const optimisticEdge = {
@@ -766,11 +746,23 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   disconnectCanvasEdge: async (edgeId) => {
     const { activeSession } = get();
     if (!activeSession) return;
+    const removed = activeSession.edges.find((e) => e.id === edgeId);
+    const isImageHandle =
+      removed &&
+      ['input', 'image', 'image_1', 'base_image', null, undefined].includes(removed.target_handle);
     // Optimistic edge removal for instant Delete/Backspace feedback
     set({
       activeSession: {
         ...activeSession,
         edges: activeSession.edges.filter((e) => e.id !== edgeId),
+        nodes:
+          removed && isImageHandle
+            ? activeSession.nodes.map((n) =>
+                n.id === removed.target && n.parent_node_id === removed.source
+                  ? { ...n, parent_node_id: null, source_image_url: null }
+                  : n,
+              )
+            : activeSession.nodes,
       },
     });
     try {
@@ -838,25 +830,50 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     set((state) => {
       if (!state.activeSession) return state;
       const models = state.models;
+      const sourceNode = state.activeSession.nodes.find((n) => n.id === nodeId);
+      const isTextPromptUpdate =
+        sourceNode?.operation === 'text' && typeof patch.prompt === 'string';
+      const downstreamTextTargets = isTextPromptUpdate
+        ? new Set(
+            state.activeSession.edges
+              .filter((e) => e.source === nodeId && e.target_handle === 'text')
+              .map((e) => e.target),
+          )
+        : new Set<string>();
+
       const updatedNodes = state.activeSession.nodes.map((node) => {
-        if (node.id !== nodeId) return node;
-        const next = { ...node, ...patch };
-        if (patch.model_id) {
-          const desc = models.find((m) => m.id === patch.model_id);
-          if (desc) {
-            next.model_name = desc.name;
-            next.provider = desc.provider;
-            next.cost_tier = desc.cost_tier;
-            next.estimated_cost_eur = desc.estimated_cost_eur;
-            if (
-              !desc.supported_operations.includes(next.operation as OperationMode) &&
-              desc.supported_operations.length > 0
-            ) {
-              next.operation = desc.supported_operations[0];
+        if (node.id === nodeId) {
+          const next = { ...node, ...patch };
+          if (patch.model_id) {
+            const desc = models.find((m) => m.id === patch.model_id);
+            if (desc) {
+              next.model_name = desc.name;
+              next.provider = desc.provider;
+              next.cost_tier = desc.cost_tier;
+              next.estimated_cost_eur = desc.estimated_cost_eur;
+              if (
+                next.operation !== 'generate' &&
+                !desc.supported_operations.includes(next.operation as OperationMode) &&
+                desc.supported_operations.length > 0
+              ) {
+                next.operation = desc.supported_operations[0];
+              }
             }
           }
+          return next;
         }
-        return next;
+        if (isTextPromptUpdate && downstreamTextTargets.has(node.id)) {
+          const nextPrompt = patch.prompt ?? node.prompt;
+          if (node.operation === 'add_text_styled') {
+            return {
+              ...node,
+              prompt: nextPrompt,
+              tool_params: { ...(node.tool_params ?? {}), text: nextPrompt },
+            };
+          }
+          return { ...node, prompt: nextPrompt };
+        }
+        return node;
       });
       return {
         activeSession: {
@@ -931,13 +948,50 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   },
 
   runCanvasNode: async (nodeId) => {
-    const { activeSession, generatingNodeIds } = get();
+    const { activeSession, generatingNodeIds, models } = get();
     if (!activeSession || generatingNodeIds.includes(nodeId)) return;
     const node = activeSession.nodes.find((n) => n.id === nodeId);
     if (!node || node.operation === 'upload') return;
 
-    if (!node.prompt.trim()) {
+    const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
+    const wiredImageEdge = [...activeSession.edges]
+      .reverse()
+      .find(
+        (e) =>
+          e.target === node.id &&
+          nodeMap.get(e.source)?.operation !== 'text' &&
+          ['image', 'input', 'image_1', null, undefined].includes(e.target_handle),
+      );
+    const wiredTextEdge = [...activeSession.edges]
+      .reverse()
+      .find(
+        (e) =>
+          e.target === node.id &&
+          nodeMap.get(e.source)?.operation === 'text' &&
+          e.target_handle === 'text',
+      );
+
+    const effectiveParentId = wiredImageEdge?.source ?? node.parent_node_id ?? null;
+    const effectivePrompt =
+      (wiredTextEdge ? nodeMap.get(wiredTextEdge.source)?.prompt : undefined) ?? node.prompt;
+
+    if (!effectivePrompt.trim()) {
       set({ errorBanner: `Please enter a prompt inside "${node.label}" before running.` });
+      return;
+    }
+
+    const modelDesc = models.find((m) => m.id === node.model_id);
+    if (effectiveParentId && modelDesc && !modelDesc.requires_source_image) {
+      const msg = `${modelDesc.name} is text-to-image only and does not support a wired image input. Select an Img2Img model (SDXL Lightning Img2Img, FLUX.1 Dev Img2Img, or FLUX.1 Kontext [Pro]) or disconnect the image wire.`;
+      set({
+        errorBanner: msg,
+        activeSession: {
+          ...activeSession,
+          nodes: activeSession.nodes.map((n) =>
+            n.id === nodeId ? { ...n, status: 'error', error_message: msg } : n,
+          ),
+        },
+      });
       return;
     }
 
@@ -954,25 +1008,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     });
 
     try {
-      const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
-      const wiredImageEdge = activeSession.edges.find(
-        (e) =>
-          e.target === node.id &&
-          nodeMap.get(e.source)?.operation !== 'text' &&
-          (node.operation !== 'blend' ||
-            e.target_handle === 'image_1' ||
-            e.target_handle === 'input' ||
-            !e.target_handle),
-      );
-      const effectiveParentId = wiredImageEdge?.source ?? node.parent_node_id ?? null;
-
       const res = await studioApi.generate({
         session_id: activeSession.id,
         node_id: node.id,
         parent_node_id: effectiveParentId,
         model_id: node.model_id,
         operation: node.operation as OperationMode,
-        prompt: node.prompt.trim(),
+        prompt: effectivePrompt.trim(),
         aspect_ratio: (node.aspect_ratio as AspectRatio) || '1:1',
         parameters: node.parameters,
         position: node.position ?? null,

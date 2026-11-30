@@ -134,6 +134,9 @@ function NodeCanvasInner() {
         normalizedTargetHandle = e.target_handle === 'mask' ? 'mask' : 'image';
       } else if (targetOp === 'add_text_styled') {
         normalizedTargetHandle = e.target_handle === 'text' ? 'text' : 'image';
+      } else if (!targetOp || !MODULAR_OPS.has(targetOp)) {
+        normalizedTargetHandle =
+          e.target_handle === 'text' || sourceOp === 'text' ? 'text' : 'image';
       }
 
       const isEdgeSelected = selectedEdgeIds.has(e.id);
@@ -217,6 +220,32 @@ function NodeCanvasInner() {
     [selectedEdgeIds, selectNode],
   );
 
+  const isValidConnection = useCallback(
+    (connection: Edge | Connection) => {
+      if (!activeSession || !connection.source || !connection.target) return false;
+      if (connection.source === connection.target) return false;
+      const sourceNode = activeSession.nodes.find((n) => n.id === connection.source);
+      const targetNode = activeSession.nodes.find((n) => n.id === connection.target);
+      if (!sourceNode || !targetNode) return false;
+
+      const isTextSource = sourceNode.operation === 'text';
+      const targetOp = targetNode.operation;
+      const isGenCard = targetOp === 'generate' || targetOp === 'edit' || targetOp === 'variation';
+
+      if (isGenCard || targetOp === 'add_text_styled') {
+        if (isTextSource) {
+          return !connection.targetHandle || connection.targetHandle === 'text';
+        }
+        return connection.targetHandle !== 'text';
+      }
+      if (isTextSource) {
+        return false;
+      }
+      return true;
+    },
+    [activeSession],
+  );
+
   const handleConnect = useCallback(
     (connection: Connection) => {
       if (!activeSession || !connection.source || !connection.target) return;
@@ -261,19 +290,22 @@ function NodeCanvasInner() {
         const dropPos = screenToFlowPosition({ x: clientX, y: clientY });
         const parentId = connectionState.fromNode.id;
         const parentRecord = activeSession.nodes.find((n) => n.id === parentId);
+        const isTextParent = parentRecord?.operation === 'text';
+        const isImageParent = Boolean(parentRecord?.image_url) && !isTextParent;
         void studioApi
           .createDraftNode(activeSession.id, {
             parent_node_id: parentId,
-            target_handle: 'input',
-            model_id: parentRecord?.image_url ? 'fast-lightning-img2img' : 'flux-schnell',
-            operation: parentRecord?.image_url ? 'variation' : 'generate',
-            prompt:
-              parentRecord && !MODULAR_OPS.has(parentRecord.operation) ? parentRecord.prompt : '',
+            source_handle: isTextParent ? 'text' : undefined,
+            target_handle: isTextParent ? 'text' : 'image',
+            model_id: isImageParent ? 'fast-lightning-img2img' : 'flux-schnell',
+            operation: isImageParent ? 'edit' : 'generate',
+            prompt: isTextParent ? parentRecord?.prompt ?? '' : '',
             aspect_ratio: '4:5',
+            parameters: isImageParent ? { strength: 0.75 } : {},
             position: { x: Math.round(dropPos.x), y: Math.round(dropPos.y - 80) },
           })
           .then(() => selectSession(activeSession.id))
-          .catch(() => addCanvasDraftNode(parentId, 'variation'));
+          .catch(() => addCanvasDraftNode(parentId, isImageParent ? 'edit' : 'generate'));
       }
     },
     [activeSession, screenToFlowPosition, selectSession, addCanvasDraftNode],
@@ -415,6 +447,7 @@ function NodeCanvasInner() {
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
+        isValidConnection={isValidConnection}
         onConnect={handleConnect}
         onNodesDelete={handleNodesDelete}
         onEdgesDelete={handleEdgesDelete}
