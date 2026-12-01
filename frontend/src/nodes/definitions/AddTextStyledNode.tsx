@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { AddTextStyledIcon } from '../../components/icons/StudioIcons';
 import { ColorPickerField } from '../../components/ui/ColorPickerField';
@@ -29,7 +30,16 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
     ...DEFAULT_ADD_TEXT_STYLED,
     ...rawParams,
   };
-  const effectiveText = textUpstream?.prompt ?? textStyledParams.text;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [localText, setLocalText] = useState<string>(textStyledParams.text);
+
+  useEffect(() => {
+    if (document.activeElement !== textareaRef.current) {
+      setLocalText(textStyledParams.text);
+    }
+  }, [record.id, textStyledParams.text]);
+
+  const effectiveText = textUpstream?.prompt ?? localText;
 
   const { livePreview, handleBakeTool } = useClientToolPreview(
     record,
@@ -70,10 +80,15 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
         <div className="nodrag nowheel space-y-1.5">
           <textarea
+            ref={textareaRef}
             rows={2}
             value={effectiveText}
             disabled={Boolean(textUpstream)}
-            onChange={(e) => updateTextParam({ text: e.target.value })}
+            onChange={(e) => {
+              const nextText = e.target.value;
+              setLocalText(nextText);
+              updateTextParam({ text: nextText });
+            }}
             placeholder="Headline text..."
             className="nodrag w-full resize-none rounded border border-brand-border bg-brand-canvas p-1.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-75"
           />

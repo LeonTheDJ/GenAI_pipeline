@@ -288,7 +288,8 @@ class SessionStorageService:
             ext = ALLOWED_UPLOAD_MIMES.get(mime, ".png")
             file_name = f"{node_id}{ext}"
             (assets_dir / file_name).write_bytes(base64.b64decode(b64_data))
-            return f"/assets/{file_name}"
+            ver = int(datetime.now(timezone.utc).timestamp() * 1000)
+            return f"/assets/{file_name}?v={ver}"
 
         if remote_url.startswith("/assets/") or "localhost" in remote_url or "127.0.0.1" in remote_url:
             return remote_url
@@ -301,7 +302,8 @@ class SessionStorageService:
                 ext = ALLOWED_UPLOAD_MIMES.get(content_type) or mimetypes.guess_extension(content_type) or ".jpg"
                 file_name = f"{node_id}{ext}"
                 (assets_dir / file_name).write_bytes(resp.content)
-                return f"/assets/{file_name}"
+                ver = int(datetime.now(timezone.utc).timestamp() * 1000)
+                return f"/assets/{file_name}?v={ver}"
         except Exception:
             return remote_url
 

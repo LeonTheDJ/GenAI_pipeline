@@ -49,11 +49,20 @@ export function applyOptimisticConnect(
       if (n.id !== targetId) return n;
       if (!isTextSource && primarySlot) {
         const inputChanged = n.parent_node_id !== sourceNode.id;
+        const shouldResetAiOutput =
+          inputChanged &&
+          (n.operation === 'edit' ||
+            n.operation === 'variation' ||
+            n.operation === 'remove_bg' ||
+            n.operation === 'upscale');
         return {
           ...n,
           parent_node_id: sourceNode.id,
           source_image_url: sourceNode.image_url ?? n.source_image_url,
-          status: inputChanged && n.status === 'completed' ? 'draft' : n.status,
+          status: shouldResetAiOutput ? 'draft' : n.status,
+          image_url: shouldResetAiOutput ? null : n.image_url,
+          remote_image_url: shouldResetAiOutput ? null : n.remote_image_url,
+          mask_url: shouldResetAiOutput ? null : n.mask_url,
         };
       }
       return n;

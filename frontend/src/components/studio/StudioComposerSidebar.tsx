@@ -8,8 +8,13 @@ import type {
   ModelDescriptor,
   StudioToolPanel,
 } from '../../types/studio';
-import { LoadImageIcon, TextPromptIcon } from '../icons/StudioIcons';
+import { LoadImageIcon } from '../icons/StudioIcons';
 import { ModelParametersForm } from '../shared/ModelParametersForm';
+import {
+  LatestPromptsDropdown,
+  PromptSuggestionsDropdown,
+  getLatestSessionPrompts,
+} from '../shared/PromptHelperDropdowns';
 import {
   BaseQualityDropdown,
   Img2ImgModelSelect,
@@ -27,22 +32,6 @@ const FORMAT_OPTIONS: ReadonlyArray<{ value: AspectRatio; title: string; subtitl
   { value: '9:16', title: '9:16', subtitle: 'Story' },
   { value: '16:9', title: '16:9', subtitle: 'Banner' },
 ];
-
-const KONTEXT_STYLE_CHIPS: readonly string[] = [
-  'Transform into a comic book illustration',
-  'Restyle as an oil painting',
-  'Restyle as a watercolor illustration',
-  'Make it photorealistic studio photography',
-  'Restyle as a clean 3D product render',
-];
-
-function formatStyleChipShortLabel(chip: string): string {
-  return chip
-    .replace('Transform into a ', '')
-    .replace('Restyle as an ', '')
-    .replace('Restyle as a ', '')
-    .replace('Make it ', '');
-}
 
 function getSidebarHeaderTitle(
   isToolDrawerActive: boolean,
@@ -305,21 +294,7 @@ export function StudioComposerSidebar({
 
   const nodes = activeSession?.nodes ?? [];
   const uploadedAssets = nodes.filter((n) => n.operation === 'upload' && n.image_url);
-  const latestPrompts = Array.from(
-    new Set(
-      nodes
-        .filter(
-          (n) =>
-            (n.operation === 'text' ||
-              n.operation === 'generate' ||
-              n.operation === 'edit' ||
-              n.operation === 'variation') &&
-            n.prompt.trim().length > 0,
-        )
-        .map((n) => n.prompt.trim())
-        .reverse(),
-    ),
-  ).slice(0, 10);
+  const latestPrompts = getLatestSessionPrompts(nodes);
 
   const parentNode = composer.parentNodeId
     ? nodes.find((n) => n.id === composer.parentNodeId) ?? null
@@ -448,42 +423,18 @@ export function StudioComposerSidebar({
 
               {isRefineMode ? (
                 <div className="mt-2">
-                  <select
-                    aria-label="Prompt suggestions"
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) updateComposer({ prompt: e.target.value });
-                    }}
-                    className="w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none"
-                  >
-                    <option value="">Prompt suggestions...</option>
-                    {KONTEXT_STYLE_CHIPS.map((chip) => (
-                      <option key={chip} value={chip}>
-                        {formatStyleChipShortLabel(chip)}
-                      </option>
-                    ))}
-                  </select>
+                  <PromptSuggestionsDropdown
+                    onSelect={(prompt) => updateComposer({ prompt })}
+                  />
                 </div>
               ) : null}
 
               {latestPrompts.length > 0 ? (
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <TextPromptIcon size={14} className="shrink-0 text-brand-petrol" />
-                  <select
-                    aria-label="Latest Prompts"
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) updateComposer({ prompt: e.target.value });
-                    }}
-                    className="w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none"
-                  >
-                    <option value="">Latest Prompts ({latestPrompts.length})...</option>
-                    {latestPrompts.map((promptText, idx) => (
-                      <option key={idx} value={promptText}>
-                        {promptText.length > 65 ? `${promptText.slice(0, 65)}...` : promptText}
-                      </option>
-                    ))}
-                  </select>
+                <div className="mt-1.5">
+                  <LatestPromptsDropdown
+                    prompts={latestPrompts}
+                    onSelect={(prompt) => updateComposer({ prompt })}
+                  />
                 </div>
               ) : null}
             </div>

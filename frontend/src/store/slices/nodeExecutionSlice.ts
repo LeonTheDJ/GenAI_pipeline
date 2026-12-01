@@ -92,6 +92,11 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
       );
 
     const effectiveParentId = wiredImageEdge?.source ?? node.parent_node_id ?? null;
+    const effectiveSourceImageUrl =
+      (wiredImageEdge ? nodeMap.get(wiredImageEdge.source)?.image_url : undefined) ??
+      (effectiveParentId ? nodeMap.get(effectiveParentId)?.image_url : undefined) ??
+      node.source_image_url ??
+      null;
     const effectivePrompt =
       (wiredTextEdge ? nodeMap.get(wiredTextEdge.source)?.prompt : undefined) ?? node.prompt;
 
@@ -132,6 +137,7 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
         session_id: activeSession.id,
         node_id: node.id,
         parent_node_id: effectiveParentId,
+        source_image_url: effectiveSourceImageUrl,
         model_id: node.model_id,
         operation: node.operation as OperationMode,
         prompt: effectivePrompt.trim(),

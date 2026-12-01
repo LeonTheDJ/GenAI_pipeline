@@ -1,6 +1,11 @@
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { ModelParametersForm } from '../../components/shared/ModelParametersForm';
 import {
+  LatestPromptsDropdown,
+  PromptSuggestionsDropdown,
+  getLatestSessionPrompts,
+} from '../../components/shared/PromptHelperDropdowns';
+import {
   Img2ImgModelSelect,
   RefineQualityDropdown,
 } from '../../components/shared/RefineQualityFields';
@@ -23,12 +28,14 @@ const OUTPUT_PORTS: readonly PortSpec[] = [
 
 function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const models = useStudioStore((s) => s.models);
+  const nodes = useStudioStore((s) => s.activeSession?.nodes ?? []);
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const { textUpstream } = useResolvedNodeInputs(record);
 
   const modelDesc = models.find((m) => m.id === record.model_id);
   const img2imgModels = models.filter((m) => m.requires_source_image);
+  const latestPrompts = getLatestSessionPrompts(nodes);
 
   const subtitle = modelDesc
     ? `${record.model_name} • ${modelDesc.cost_label}`
@@ -108,6 +115,25 @@ function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
             placeholder="Describe visual modification or style..."
             className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
           />
+          <div className="mt-1.5 space-y-1">
+            <PromptSuggestionsDropdown
+              compact
+              disabled={Boolean(textUpstream)}
+              onSelect={(prompt) => {
+                updateLocalNodeData(record.id, { prompt });
+                void persistNodePatch(record.id);
+              }}
+            />
+            <LatestPromptsDropdown
+              prompts={latestPrompts}
+              compact
+              disabled={Boolean(textUpstream)}
+              onSelect={(prompt) => {
+                updateLocalNodeData(record.id, { prompt });
+                void persistNodePatch(record.id);
+              }}
+            />
+          </div>
         </div>
 
         <CollapsibleSection

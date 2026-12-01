@@ -421,12 +421,12 @@ async def generate_image(
             ),
             None,
         )
-        if wired_image_edge:
+        if wired_image_edge and not effective_parent_id:
             effective_parent_id = wired_image_edge.source
-        elif existing_node.parent_node_id is None and not req.source_image_url:
+        elif not wired_image_edge and existing_node.parent_node_id is None and not req.source_image_url:
             effective_parent_id = None
 
-        if wired_text_edge:
+        if wired_text_edge and not effective_prompt:
             text_node = node_by_id[wired_text_edge.source]
             if text_node.prompt.strip():
                 effective_prompt = text_node.prompt.strip()
@@ -598,8 +598,11 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
         target_node.parent_node_id = req.source
         if source_node.image_url:
             target_node.source_image_url = source_node.image_url
-        if input_changed and target_node.status == "completed" and target_node.operation not in UTILITY_OPERATIONS - {"remove_bg", "upscale"}:
+        if input_changed and target_node.operation in ("edit", "variation", "remove_bg", "upscale"):
             target_node.status = "draft"
+            target_node.image_url = None
+            target_node.remote_image_url = None
+            target_node.mask_url = None
     elif (
         target_node
         and source_node

@@ -1,5 +1,7 @@
+import { Sparkles } from 'lucide-react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { ModelParametersForm } from '../../components/shared/ModelParametersForm';
+import { PromptSuggestionsDropdown } from '../../components/shared/PromptHelperDropdowns';
 import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { AspectRatio } from '../../types/studio';
@@ -112,6 +114,16 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
             placeholder="Describe visual output or scene..."
             className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
           />
+          <div className="mt-1.5">
+            <PromptSuggestionsDropdown
+              compact
+              disabled={Boolean(textUpstream)}
+              onSelect={(prompt) => {
+                updateLocalNodeData(record.id, { prompt });
+                void persistNodePatch(record.id);
+              }}
+            />
+          </div>
         </div>
 
         {modelDesc && modelDesc.advanced_parameters.length > 0 ? (
@@ -139,7 +151,10 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
 export class BaseGenerationNodeDefinition extends BaseCanvasNode {
   readonly operation = 'generate' as const;
   readonly title = 'Base Generation';
+  readonly paletteLabel = 'Generate';
   readonly category = 'generation' as const;
+  readonly icon = Sparkles;
+  readonly showInCanvasPalette = true;
   readonly Component = BaseGenerationNodeView;
   readonly inputPorts = INPUT_PORTS;
   readonly outputPorts = OUTPUT_PORTS;

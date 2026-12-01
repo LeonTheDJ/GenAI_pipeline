@@ -17,10 +17,15 @@ export function CanvasNodePalette({
   onTriggerUpload,
 }: CanvasNodePaletteProps) {
   const addModularNode = useStudioStore((s) => s.addModularNode);
+  const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
 
   function handlePaletteClick(operation: NodeOperation, defaultTargetHandle?: string): void {
     if (operation === 'upload') {
       onTriggerUpload();
+      return;
+    }
+    if (operation === 'generate') {
+      void addCanvasDraftNode(null, 'generate');
       return;
     }
     if (operation === 'text') {
