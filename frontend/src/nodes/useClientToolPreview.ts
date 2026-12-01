@@ -40,8 +40,23 @@ export function useClientToolPreview(
   }, [...deps, record.image_url, uiRefreshNonce]);
 
   async function handleBakeTool(): Promise<void> {
-    if (!livePreview) return;
-    await updateToolNodeParams(record.id, record.tool_params ?? {}, livePreview);
+    const freshPreview = await computePreview();
+    const baked =
+      freshPreview && freshPreview.startsWith('data:image/')
+        ? freshPreview
+        : livePreview && livePreview.startsWith('data:image/')
+          ? livePreview
+          : null;
+    if (!baked) return;
+    setLivePreview(baked);
+    const latestNode = useStudioStore
+      .getState()
+      .activeSession?.nodes.find((n) => n.id === record.id);
+    await updateToolNodeParams(
+      record.id,
+      latestNode?.tool_params ?? record.tool_params ?? {},
+      baked,
+    );
   }
 
   return {

@@ -3,6 +3,10 @@ import { getNodeDefinition } from '../../nodes/registry';
 import type { AspectRatio, OperationMode } from '../../types/studio';
 import { computeDagrePositions } from '../../utils/layoutGraph';
 import {
+  isClientToolOperation,
+  reapplyDownstreamNonAiNodes,
+} from '../helpers/downstreamRebake';
+import {
   applyLocalNodePatch,
   applyOptimisticConnect,
   applyOptimisticDisconnect,
@@ -133,6 +137,9 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         await get().persistNodePatch(targetId);
       } else {
         set({ activeSession: updated });
+        if (targetNode && isClientToolOperation(targetNode.operation) && sourceNode) {
+          await reapplyDownstreamNonAiNodes(sourceNode.id, set, get);
+        }
       }
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not connect nodes.' });
@@ -161,6 +168,9 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         baked_image_data_url: bakedImageDataUrl,
       });
       set({ activeSession: res.session });
+      if (bakedImageDataUrl) {
+        await reapplyDownstreamNonAiNodes(nodeId, set, get);
+      }
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not save tool parameters.' });
     }
@@ -187,7 +197,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         });
         return;
       }
-      await studioApi.updateNode(activeSession.id, nodeId, {
+      const res = await studioApi.updateNode(activeSession.id, nodeId, {
         label: node.label,
         is_favorite: Boolean(node.is_favorite),
         model_id: node.model_id,
@@ -197,6 +207,10 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         parameters: node.parameters,
         tool_params: node.tool_params,
       });
+      if (node.operation === 'text') {
+        set({ activeSession: res.session });
+        await reapplyDownstreamNonAiNodes(nodeId, set, get);
+      }
     } catch {
       // Non-blocking background sync
     }

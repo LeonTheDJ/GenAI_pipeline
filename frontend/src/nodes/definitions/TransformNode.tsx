@@ -18,20 +18,23 @@ const OUTPUT_PORTS: readonly PortSpec[] = [
 
 function TransformNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
-  const { primaryUrl } = useResolvedNodeInputs(record);
+  const { primaryUpstream, primaryUrl } = useResolvedNodeInputs(record);
 
   const transformParams: TransformParams = {
     ...DEFAULT_TRANSFORM,
     ...(record.tool_params as Partial<TransformParams>),
   };
 
+  const targetWidth = primaryUpstream?.width || record.width || 1024;
+  const targetHeight = primaryUpstream?.height || record.height || 1024;
+
   const { livePreview, handleBakeTool } = useClientToolPreview(
     record,
     async () => {
       if (!primaryUrl) return null;
-      return renderTransform(primaryUrl, transformParams, 512, 512);
+      return renderTransform(primaryUrl, transformParams, targetWidth, targetHeight);
     },
-    [record.tool_params, primaryUrl],
+    [record.tool_params, primaryUrl, targetWidth, targetHeight],
   );
 
   return (
@@ -63,7 +66,6 @@ function TransformNodeView({ record, isSelected }: CanvasNodeViewProps) {
             scaleMin={0.2}
             scaleMax={3.0}
             compact
-            includeRotationAndFlip={false}
             onChange={(patch) =>
               updateLocalNodeData(record.id, {
                 tool_params: { ...transformParams, ...patch },

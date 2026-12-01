@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Code2, Columns2, Download, Loader2 } from 'lucide-react';
+import { Code2, Columns2, Download, Loader2, Maximize2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 import { RemoveBgIcon } from '../icons/StudioIcons';
@@ -52,6 +52,7 @@ export function StudioHeroStage({
   const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
+  const setPreviewModalImage = useStudioStore((s) => s.setPreviewModalImage);
 
   const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
   const [showMaskOnStage, setShowMaskOnStage] = useState(false);
@@ -113,19 +114,38 @@ export function StudioHeroStage({
         </div>
 
         {selectedNode.image_url ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (!compareNodeIds.includes(selectedNode.id)) {
-                toggleCompareNode(selectedNode.id);
-              }
-              setCompareModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
-          >
-            <Columns2 className="h-3.5 w-3.5 text-brand-petrol" />
-            <span>Compare Side-by-Side</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {stageImageSrc ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewModalImage({
+                    src: stageImageSrc,
+                    title: `${selectedNode.label} • Step #${selectedNode.step_index}`,
+                  })
+                }
+                aria-label="Open full scale image viewer"
+                title="Open full scale viewer"
+                className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-brand-petrol" />
+                <span>Full Scale</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                if (!compareNodeIds.includes(selectedNode.id)) {
+                  toggleCompareNode(selectedNode.id);
+                }
+                setCompareModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
+            >
+              <Columns2 className="h-3.5 w-3.5 text-brand-petrol" />
+              <span>Compare Side-by-Side</span>
+            </button>
+          </div>
         ) : null}
       </div>
 

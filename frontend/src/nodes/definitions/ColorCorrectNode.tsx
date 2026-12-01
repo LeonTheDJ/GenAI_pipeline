@@ -91,6 +91,15 @@ function ColorCorrectNodeView({ record, isSelected }: CanvasNodeViewProps) {
             compact
             onChange={(brightness) => updateColorParam({ brightness })}
           />
+          <RangeSliderField
+            label="Contrast"
+            value={colorParams.contrast}
+            min={0}
+            max={200}
+            valueDisplay={`${colorParams.contrast}%`}
+            compact
+            onChange={(contrast) => updateColorParam({ contrast })}
+          />
 
           <NodeShell.BakeButton
             label="Bake Output"

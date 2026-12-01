@@ -1,5 +1,5 @@
 import { useStudioStore } from '../store/useStudioStore';
-import type { GenerationNode, LineageEdge } from '../types/studio';
+import type { GenerationNode, LineageEdge, SessionGraph } from '../types/studio';
 
 export interface ResolvedNodeInputs {
   incomingEdges: LineageEdge[];
@@ -21,10 +21,12 @@ const PRIMARY_HANDLES: ReadonlyArray<string | null | undefined> = [
   undefined,
 ];
 
-export function useResolvedNodeInputs(record: GenerationNode): ResolvedNodeInputs {
-  const activeSession = useStudioStore((s) => s.activeSession);
-  const nodes = activeSession?.nodes ?? [];
-  const edges = activeSession?.edges ?? [];
+export function resolveNodeInputs(
+  session: Pick<SessionGraph, 'nodes' | 'edges'> | null | undefined,
+  record: GenerationNode,
+): ResolvedNodeInputs {
+  const nodes = session?.nodes ?? [];
+  const edges = session?.edges ?? [];
 
   const incomingEdges = edges.filter((edge) => edge.target === record.id);
   const reversedEdges = [...incomingEdges].reverse();
@@ -79,4 +81,9 @@ export function useResolvedNodeInputs(record: GenerationNode): ResolvedNodeInput
     maskUrl,
     textUpstream,
   };
+}
+
+export function useResolvedNodeInputs(record: GenerationNode): ResolvedNodeInputs {
+  const activeSession = useStudioStore((s) => s.activeSession);
+  return resolveNodeInputs(activeSession, record);
 }

@@ -1,6 +1,7 @@
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { AddTextStyledIcon } from '../../components/icons/StudioIcons';
 import { ColorPickerField } from '../../components/ui/ColorPickerField';
+import { RangeSliderField } from '../../components/ui/RangeSliderField';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { AddTextStyledParams } from '../../types/studio';
 import { DEFAULT_ADD_TEXT_STYLED, renderAddTextStyled } from '../../utils/imageProcessing';
@@ -77,17 +78,52 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
             className="nodrag w-full resize-none rounded border border-brand-border bg-brand-canvas p-1.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-75"
           />
 
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-2 gap-1.5">
             <ColorPickerField
               value={textStyledParams.color}
               onChange={(color) => updateTextParam({ color })}
               title="Text Color"
               compact
             />
+            <select
+              value={textStyledParams.fontFamily}
+              onChange={(e) =>
+                updateTextParam({
+                  fontFamily: e.target.value as AddTextStyledParams['fontFamily'],
+                })
+              }
+              title="Font Family"
+              className="nodrag w-full rounded border border-brand-border bg-white px-1.5 py-1 text-[10px] font-semibold"
+            >
+              <option value="Archivo Variable, sans-serif">Archivo</option>
+              <option value="sans-serif">Sans-Serif</option>
+              <option value="Georgia, serif">Georgia Serif</option>
+              <option value="Courier New, monospace">Monospace</option>
+              <option value="Impact, sans-serif">Display (Impact)</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1">
+            <select
+              value={textStyledParams.fontWeight}
+              onChange={(e) =>
+                updateTextParam({
+                  fontWeight: e.target.value as AddTextStyledParams['fontWeight'],
+                })
+              }
+              title="Font Weight"
+              className="nodrag rounded border border-brand-border bg-white px-1 py-0.5 text-[10px] font-semibold"
+            >
+              <option value="400">400</option>
+              <option value="500">500</option>
+              <option value="600">600</option>
+              <option value="700">700</option>
+              <option value="800">800</option>
+            </select>
             <button
               type="button"
               onClick={() => updateTextParam({ bold: !textStyledParams.bold })}
-              className={`nodrag rounded border text-[10px] font-bold ${
+              className={`nodrag rounded border py-0.5 text-[10px] font-bold ${
                 textStyledParams.bold
                   ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
                   : 'border-brand-border bg-white'
@@ -98,7 +134,7 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
             <button
               type="button"
               onClick={() => updateTextParam({ italic: !textStyledParams.italic })}
-              className={`nodrag rounded border text-[10px] italic ${
+              className={`nodrag rounded border py-0.5 text-[10px] italic ${
                 textStyledParams.italic
                   ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
                   : 'border-brand-border bg-white'
@@ -123,6 +159,38 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
                 {align}
               </button>
             ))}
+          </div>
+
+          <RangeSliderField
+            label="Scale"
+            value={textStyledParams.scale}
+            min={0.2}
+            max={3.5}
+            step={0.05}
+            valueDisplay={`${textStyledParams.scale.toFixed(2)}x`}
+            compact
+            onChange={(scale) => updateTextParam({ scale })}
+          />
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <RangeSliderField
+              label="Pos X"
+              value={textStyledParams.positionX}
+              min={-45}
+              max={45}
+              valueDisplay={`${textStyledParams.positionX}%`}
+              compact
+              onChange={(positionX) => updateTextParam({ positionX })}
+            />
+            <RangeSliderField
+              label="Pos Y"
+              value={textStyledParams.positionY}
+              min={-45}
+              max={45}
+              valueDisplay={`${textStyledParams.positionY}%`}
+              compact
+              onChange={(positionY) => updateTextParam({ positionY })}
+            />
           </div>
 
           <NodeShell.BakeButton

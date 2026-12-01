@@ -1,5 +1,6 @@
 import { studioApi } from '../../api/client';
 import type { AspectRatio, GenerationResponse, OperationMode } from '../../types/studio';
+import { reapplyDownstreamNonAiNodes } from '../helpers/downstreamRebake';
 import type { NodeExecutionSlice, StudioSliceCreator } from '../types';
 
 async function executeToolAction(
@@ -27,6 +28,7 @@ async function executeToolAction(
         : state.generatingNodeIds,
       isGenerating: false,
     }));
+    await reapplyDownstreamNonAiNodes(res.node.id, set, get);
     return res.node;
   } catch (err) {
     set((state) => ({
@@ -148,6 +150,7 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
         generatingNodeIds: state.generatingNodeIds.filter((id) => id !== nodeId),
         isGenerating: state.generatingNodeIds.filter((id) => id !== nodeId).length > 0,
       }));
+      await reapplyDownstreamNonAiNodes(res.node.id, set, get);
     } catch (err) {
       const refreshed = await studioApi.getSession(activeSession.id).catch(() => null);
       set((state) => ({

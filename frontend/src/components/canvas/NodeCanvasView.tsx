@@ -303,7 +303,7 @@ function NodeCanvasInner() {
           setSelectedEdgeIds(new Set());
           setSelectedNodeIds(new Set());
         }}
-        deleteKeyCode={['Backspace', 'Delete']}
+        deleteKeyCode="Delete"
         edgesFocusable
         nodesFocusable
         fitView

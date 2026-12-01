@@ -5,7 +5,14 @@ import { formatDefaultStepDescription, type GenerationNode } from '../../types/s
 
 function renderHistoryThumbnail(node: GenerationNode) {
   if (node.image_url) {
-    return <img src={node.image_url} alt={node.label} className="h-full w-full object-cover" />;
+    return (
+      <img
+        key={node.image_url}
+        src={node.image_url}
+        alt={node.label}
+        className="h-full w-full object-cover"
+      />
+    );
   }
   if (node.status === 'running') {
     return <Loader2 className="h-4 w-4 animate-spin text-brand-petrol" />;
