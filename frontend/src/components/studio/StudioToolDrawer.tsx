@@ -6,6 +6,7 @@ import { BlurDrawerPanel } from './tools/BlurDrawerPanel';
 import { ColorCorrectDrawerPanel } from './tools/ColorCorrectDrawerPanel';
 import { RemoveBgDrawerPanel } from './tools/RemoveBgDrawerPanel';
 import { TransformDrawerPanel } from './tools/TransformDrawerPanel';
+import { UpscaleDrawerPanel } from './tools/UpscaleDrawerPanel';
 import { useStudioToolSession } from './tools/useStudioToolSession';
 
 export interface StudioToolDrawerProps {
@@ -35,6 +36,8 @@ export function StudioToolDrawer({
       return <AddTextStyledDrawerPanel session={session} onPreviewChange={onPreviewChange} />;
     case 'remove_bg':
       return <RemoveBgDrawerPanel session={session} onPreviewChange={onPreviewChange} />;
+    case 'upscale':
+      return <UpscaleDrawerPanel session={session} onPreviewChange={onPreviewChange} />;
     case 'transform':
       return <TransformDrawerPanel session={session} onPreviewChange={onPreviewChange} />;
     case 'blend':

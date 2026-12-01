@@ -275,6 +275,35 @@ export const studioApi = {
     return handleResponse<GenerationResponse>(resp);
   },
 
+  upscaleImage: async (
+    sessionId: string,
+    sourceNodeId: string,
+    targetWidth: number,
+    targetHeight: number,
+    nodeId?: string | null,
+    position?: NodePosition | null,
+    modelId?: string,
+  ): Promise<GenerationResponse> => {
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/tools/upscale`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          session_id: sessionId,
+          source_node_id: sourceNodeId,
+          node_id: nodeId ?? null,
+          model_id: modelId ?? 'fal-ai/esrgan',
+          target_width: targetWidth,
+          target_height: targetHeight,
+          position: position ?? null,
+        }),
+      },
+      GENERATION_TIMEOUT_MS,
+    );
+    return handleResponse<GenerationResponse>(resp);
+  },
+
   bakeImage: async (
     sessionId: string,
     nodeId: string,

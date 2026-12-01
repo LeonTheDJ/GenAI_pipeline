@@ -9,6 +9,7 @@ export type NodeOperation =
   | 'blur'
   | 'transform'
   | 'remove_bg'
+  | 'upscale'
   | 'blend';
 export type AspectRatio = '1:1' | '4:5' | '16:9' | '9:16' | '4:3' | '3:4';
 export type ViewMode = 'studio' | 'canvas';
@@ -24,6 +25,7 @@ export const OPERATION_TITLES: Record<NodeOperation, string> = {
   blur: 'Blur',
   transform: 'Transform',
   remove_bg: 'Remove Background',
+  upscale: 'Upscale Image',
   blend: 'Blend Images',
 };
 
@@ -49,6 +51,7 @@ export function formatDefaultStepDescription(node: {
 export type StudioToolPanel =
   | 'none'
   | 'remove_bg'
+  | 'upscale'
   | 'color_correct'
   | 'blur'
   | 'add_text_styled'
@@ -59,6 +62,60 @@ export type RemoveBgModelId =
   | 'fal-ai/birefnet'
   | 'fal-ai/birefnet/v2'
   | 'fal-ai/bria/background/remove';
+
+export type UpscaleModelId =
+  | 'fal-ai/esrgan'
+  | 'fal-ai/aura-sr'
+  | 'fal-ai/seedvr/upscale/image'
+  | 'fal-ai/clarity-upscaler';
+
+export type UpscaleQuality = 'medium' | 'high';
+export type UpscalePreset = '2k' | '4k' | 'custom';
+
+export const UPSCALE_QUALITY_MODELS: Record<UpscaleQuality, UpscaleModelId> = {
+  medium: 'fal-ai/esrgan',
+  high: 'fal-ai/seedvr/upscale/image',
+};
+
+export interface UpscaleModelSpec {
+  id: UpscaleModelId;
+  name: string;
+  costLabel: string;
+  shortLabel: string;
+}
+
+export const UPSCALE_MODELS: readonly UpscaleModelSpec[] = [
+  {
+    id: 'fal-ai/esrgan',
+    name: 'Real-ESRGAN (Medium)',
+    costLabel: '~0.002€',
+    shortLabel: 'Real-ESRGAN (~0.002€)',
+  },
+  {
+    id: 'fal-ai/aura-sr',
+    name: 'AuraSR v2 (Fast 4x)',
+    costLabel: '~0.004€',
+    shortLabel: 'AuraSR v2 (~0.004€)',
+  },
+  {
+    id: 'fal-ai/seedvr/upscale/image',
+    name: 'SeedVR2 (High)',
+    costLabel: '~0.015€',
+    shortLabel: 'SeedVR2 (~0.015€)',
+  },
+  {
+    id: 'fal-ai/clarity-upscaler',
+    name: 'Clarity Upscaler (Creative)',
+    costLabel: '~0.030€',
+    shortLabel: 'Clarity Upscaler (~0.030€)',
+  },
+];
+
+export function resolveUpscaleQuality(modelId: string): UpscaleQuality | 'custom' {
+  if (modelId === UPSCALE_QUALITY_MODELS.medium) return 'medium';
+  if (modelId === UPSCALE_QUALITY_MODELS.high) return 'high';
+  return 'custom';
+}
 
 export interface BlurParams {
   radius: number;      // 0 to 50 px

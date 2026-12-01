@@ -15,6 +15,7 @@ import {
 import { RemoveBgNodeDefinition } from './definitions/RemoveBgNode';
 import { TextPromptNodeDefinition } from './definitions/TextPromptNode';
 import { TransformNodeDefinition } from './definitions/TransformNode';
+import { UpscaleImageNodeDefinition } from './definitions/UpscaleImage';
 
 export type CanvasFlowData = CanvasNodeViewProps;
 export type CanvasFlowNode = Node<CanvasFlowData, string>;
@@ -26,6 +27,7 @@ const ALL_NODE_DEFINITIONS: readonly BaseCanvasNode[] = [
   new LoadImageNodeDefinition(),
   new TextPromptNodeDefinition(),
   new RemoveBgNodeDefinition(),
+  new UpscaleImageNodeDefinition(),
   new ColorCorrectNodeDefinition(),
   new BlurNodeDefinition(),
   new AddTextStyledNodeDefinition(),

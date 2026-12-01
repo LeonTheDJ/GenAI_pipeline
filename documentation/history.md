@@ -19,3 +19,11 @@
 17. changed position of in and output, naming input and outputs
 18. refresh UI button due to bad behaviour of UI
 19. fixed blend node bug: Not synch between studio and canvas and not giving correct output without refreshing
+20. The token usage was way to high, so i discussed how to lower it. Beside using /compact more often and restructure the way I use antigravity, I decided to refactor the code and break the super classes appart into smaller ones. This way the ai can change code much more effectively and I can be more precise which code i want to change, so that there is less token usage. I discussed and researched available skills to get cleaner code and make it more human readable and editable. I used especially the skills "code-simplifier", "vercel-composition-patterns" and implemented a workspace rules in my antigravity: ".agents\rules\code-style.md":
+"- Prefer small, single-purpose files (<250 lines); extract subcomponents instead of growing large switch/conditional blocks.
+- Optimize for human readability over cleverness: use early returns, descriptive names, and avoid nested ternaries.
+- Derive state during render rather than syncing state with `useEffect` where possible."
+Also the skill "react-flow-canvas" that asured a good quality implementation of the nodes in the canvas view.
+21. After that I discussed with gemini, the pros and cons of the data storage used in our app. We decided to not save the data in the browser local storag but to leave it like it is. After that I also refactored the backend useStudioStore.ts by breaking it apart into smaller slices, so that we can work better.
+22. The color picker in the Add Styled Text node was very slow in performance. I decided to give it a throttle, so the live update does not happens every tick but every few milliseconds. This way we now have a performant color picker that is also reponsive and can be reused thanks to our well refactored code.
+23. Upscle image implementiert. Zugrunde liegen dort andere Modelle als bisher, da die bisherigen keine upscale funktion liefern.

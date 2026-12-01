@@ -13,6 +13,7 @@ NodeOperation = Literal[
     "blur",
     "transform",
     "remove_bg",
+    "upscale",
     "blend",
 ]
 
@@ -129,6 +130,16 @@ class RemoveBgRequest(BaseModel):
     source_node_id: str
     node_id: Optional[str] = None
     model_id: str = "fal-ai/birefnet"
+    position: Optional[NodePosition] = None
+
+
+class UpscaleRequest(BaseModel):
+    session_id: str
+    source_node_id: str
+    node_id: Optional[str] = None
+    model_id: str = "fal-ai/esrgan"
+    target_width: int = Field(..., ge=64, le=16384)
+    target_height: int = Field(..., ge=64, le=16384)
     position: Optional[NodePosition] = None
 
 

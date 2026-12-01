@@ -26,7 +26,7 @@ export interface ComposerState {
 
 export type ModularOperation = Extract<
   NodeOperation,
-  'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'blend'
+  'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'upscale' | 'blend'
 >;
 
 export interface AddModularNodeOptions {
@@ -136,6 +136,13 @@ export interface CanvasGraphSlice {
 export interface NodeExecutionSlice {
   runRemoveBackground: (
     sourceNodeId: string,
+    existingNodeId?: string | null,
+    modelId?: string,
+  ) => Promise<GenerationNode | null>;
+  runUpscaleImage: (
+    sourceNodeId: string,
+    targetWidth: number,
+    targetHeight: number,
     existingNodeId?: string | null,
     modelId?: string,
   ) => Promise<GenerationNode | null>;

@@ -4,7 +4,7 @@ import type { NodeOperation } from '../../types/studio';
 
 type ModularAddableOp = Extract<
   NodeOperation,
-  'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'blend'
+  'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'upscale' | 'blend'
 >;
 
 export interface CanvasNodePaletteProps {

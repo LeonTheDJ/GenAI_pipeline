@@ -9,6 +9,11 @@ from app.adapters.birefnet_rembg import (
     remove_background_fal,
 )
 from app.adapters.registry import model_registry
+from app.adapters.upscale import (
+    DEFAULT_UPSCALE_MODEL,
+    UPSCALE_MODELS,
+    upscale_image_fal,
+)
 from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
 from app.schemas.generation import (
     BakeImageRequest,
@@ -23,6 +28,7 @@ from app.schemas.generation import (
     SessionPatchRequest,
     SessionSummary,
     UnifiedGenerationRequest,
+    UpscaleRequest,
 )
 from app.schemas.models import ModelDescriptor
 from app.services.copilot.base import CopilotBriefRequest, CopilotServiceProtocol, PromptSuggestion
@@ -41,6 +47,7 @@ UTILITY_OPERATIONS = {
     "blur",
     "transform",
     "remove_bg",
+    "upscale",
     "blend",
 }
 
@@ -61,6 +68,7 @@ def _operation_title(operation: str) -> str:
         "blur": "Blur",
         "transform": "Transform",
         "remove_bg": "Remove Background",
+        "upscale": "Upscale Image",
         "blend": "Blend Images",
     }.get(operation, "Generation")
 
@@ -599,7 +607,7 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
         target_node.parent_node_id = req.source
         if source_node.image_url:
             target_node.source_image_url = source_node.image_url
-        if input_changed and target_node.status == "completed" and target_node.operation not in UTILITY_OPERATIONS - {"remove_bg"}:
+        if input_changed and target_node.status == "completed" and target_node.operation not in UTILITY_OPERATIONS - {"remove_bg", "upscale"}:
             target_node.status = "draft"
     elif (
         target_node
@@ -745,6 +753,150 @@ async def tool_remove_background(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Background removal failed: {exc}",
+        ) from exc
+    finally:
+        ACTIVE_RUNNING_NODES.discard(target_node.id)
+
+
+@router.post("/tools/upscale", response_model=GenerationResponse)
+async def tool_upscale_image(
+    req: UpscaleRequest,
+    api_key: str = Depends(resolve_fal_key),
+) -> GenerationResponse:
+    session = session_storage.get_session(req.session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+    model_id = req.model_id or DEFAULT_UPSCALE_MODEL
+    model_spec = UPSCALE_MODELS.get(model_id)
+    if not model_spec:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported upscale model '{model_id}'.",
+        )
+
+    source_node = next((n for n in session.nodes if n.id == req.source_node_id), None)
+    if not source_node or not source_node.image_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Source node must have a completed image.",
+        )
+
+    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(None, source_node)
+    if not resolved_source_for_fal:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not resolve source image for upscaling.",
+        )
+
+    source_bytes = await session_storage.load_image_bytes(source_node.image_url)
+
+    existing_node = (
+        next((n for n in session.nodes if n.id == req.node_id), None)
+        if req.node_id
+        else None
+    )
+    if existing_node:
+        target_node = existing_node
+        target_node.parent_node_id = source_node.id
+        target_node.source_image_url = source_node.image_url
+        target_node.model_id = model_id
+        target_node.model_name = model_spec["name"]
+        target_node.provider = "fal.ai"
+        target_node.cost_tier = model_spec["tier"]
+        target_node.estimated_cost_eur = float(model_spec["cost_eur"])
+        target_node.status = "running"
+        target_node.error_message = None
+    else:
+        step_idx = len(session.nodes) + 1
+        node_id = f"node_{uuid.uuid4().hex[:10]}"
+        pos = req.position or session_storage.compute_next_position(session, source_node.id)
+        target_node = GenerationNode(
+            id=node_id,
+            session_id=session.id,
+            parent_node_id=source_node.id,
+            step_index=step_idx,
+            label=f"Step {step_idx} • Upscale Image",
+            operation="upscale",
+            status="running",
+            model_id=model_id,
+            model_name=model_spec["name"],
+            provider="fal.ai",
+            cost_tier=model_spec["tier"],
+            estimated_cost_eur=float(model_spec["cost_eur"]),
+            prompt=f"Upscale to {req.target_width}x{req.target_height}",
+            aspect_ratio=source_node.aspect_ratio,
+            effective_aspect_ratio=source_node.effective_aspect_ratio,
+            source_image_url=source_node.image_url,
+            created_at=utc_now_iso(),
+            position=pos,
+        )
+        session.nodes.append(target_node)
+
+    session_storage.ensure_edge(session, source_node.id, target_node.id, "upscale")
+    session.selected_node_id = target_node.id
+    session_storage.save_session(session)
+
+    start_ts = time.perf_counter()
+    ACTIVE_RUNNING_NODES.add(target_node.id)
+    try:
+        upscaled_bytes, width, height, remote_url, arguments = await upscale_image_fal(
+            source_bytes=source_bytes,
+            resolved_source_image=resolved_source_for_fal,
+            api_key=api_key,
+            model_id=model_id,
+            target_width=req.target_width,
+            target_height=req.target_height,
+        )
+        upscaled_url = session_storage.save_raw_asset(upscaled_bytes, f"{target_node.id}_upscaled.png")
+
+        target_node.status = "completed"
+        target_node.remote_image_url = remote_url
+        target_node.image_url = upscaled_url
+        target_node.width = width
+        target_node.height = height
+        target_node.tool_params = {
+            "target_width": width,
+            "target_height": height,
+            "requested_width": req.target_width,
+            "requested_height": req.target_height,
+        }
+        target_node.normalized_fal_arguments = {
+            k: v for k, v in arguments.items() if k != "image_url"
+        }
+        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+        session_storage.save_session(session)
+
+        cost_tracker.record_generation(
+            timestamp=target_node.created_at,
+            session_id=session.id,
+            node_id=target_node.id,
+            model_id=target_node.model_id,
+            model_name=target_node.model_name,
+            cost_tier=target_node.cost_tier,
+            estimated_cost_eur=target_node.estimated_cost_eur,
+            duration_ms=target_node.duration_ms,
+            aspect_ratio=target_node.effective_aspect_ratio,
+        )
+
+        return GenerationResponse(node=target_node, session=session)
+    except ValueError as exc:
+        target_node.status = "error"
+        target_node.error_message = str(exc)
+        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+        session_storage.save_session(session)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        target_node.status = "error"
+        target_node.error_message = str(exc)
+        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+        session_storage.save_session(session)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Image upscale failed: {exc}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)

@@ -206,11 +206,37 @@ export const AddTextStyledIcon: React.FC<IconProps> = ({ size = 18, className = 
   </svg>
 );
 
+/**
+ * 9. Upscale Image Node Icon
+ * Represents resolution scaling and frame expansion.
+ */
+export const UpscaleIcon: React.FC<IconProps> = ({ size = 18, className = '', ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="13" width="8" height="8" rx="1.5" />
+    <path d="M14 3h7v7" />
+    <path d="M21 3 13 11" />
+    <path d="M15 21h4a2 2 0 0 0 2-2v-4" />
+    <path d="M3 9V5a2 2 0 0 1 2-2h4" />
+  </svg>
+);
+
 export const StudioToolIcons = {
   LoadImage: LoadImageIcon,
   TextPrompt: TextPromptIcon,
   AddTextStyled: AddTextStyledIcon,
   RemoveBg: RemoveBgIcon,
+  Upscale: UpscaleIcon,
   ColorCorrect: ColorCorrectIcon,
   Blur: BlurIcon,
   Transform: TransformIcon,

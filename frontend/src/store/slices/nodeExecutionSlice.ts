@@ -1,45 +1,69 @@
 import { studioApi } from '../../api/client';
-import type { AspectRatio, OperationMode } from '../../types/studio';
+import type { AspectRatio, GenerationResponse, OperationMode } from '../../types/studio';
 import type { NodeExecutionSlice, StudioSliceCreator } from '../types';
 
+async function executeToolAction(
+  set: Parameters<StudioSliceCreator<NodeExecutionSlice>>[0],
+  get: Parameters<StudioSliceCreator<NodeExecutionSlice>>[1],
+  existingNodeId: string | null,
+  fallbackError: string,
+  request: (sessionId: string) => Promise<GenerationResponse>,
+) {
+  const { activeSession, generatingNodeIds } = get();
+  if (!activeSession) return null;
+  set({
+    errorBanner: null,
+    isGenerating: true,
+    generatingNodeIds: existingNodeId ? [...generatingNodeIds, existingNodeId] : generatingNodeIds,
+  });
+  try {
+    const res = await request(activeSession.id);
+    const budget = await studioApi.getBudget().catch(() => null);
+    set((state) => ({
+      activeSession: res.session,
+      budget: budget ?? state.budget,
+      generatingNodeIds: existingNodeId
+        ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
+        : state.generatingNodeIds,
+      isGenerating: false,
+    }));
+    return res.node;
+  } catch (err) {
+    set((state) => ({
+      generatingNodeIds: existingNodeId
+        ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
+        : state.generatingNodeIds,
+      isGenerating: false,
+      errorBanner: err instanceof Error ? err.message : fallbackError,
+    }));
+    return null;
+  }
+}
+
 export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = (set, get) => ({
-  runRemoveBackground: async (sourceNodeId, existingNodeId = null, modelId = 'fal-ai/birefnet') => {
-    const { activeSession, generatingNodeIds } = get();
-    if (!activeSession) return null;
-    set({
-      errorBanner: null,
-      isGenerating: true,
-      generatingNodeIds: existingNodeId ? [...generatingNodeIds, existingNodeId] : generatingNodeIds,
-    });
-    try {
-      const res = await studioApi.removeBackground(
-        activeSession.id,
+  runRemoveBackground: (sourceNodeId, existingNodeId = null, modelId = 'fal-ai/birefnet') =>
+    executeToolAction(set, get, existingNodeId, 'Background removal failed.', (sessionId) =>
+      studioApi.removeBackground(sessionId, sourceNodeId, existingNodeId, null, modelId),
+    ),
+
+  runUpscaleImage: (
+    sourceNodeId,
+    targetWidth,
+    targetHeight,
+    existingNodeId = null,
+    modelId = 'fal-ai/esrgan',
+  ) =>
+    executeToolAction(set, get, existingNodeId, 'Image upscale failed.', (sessionId) =>
+      studioApi.upscaleImage(
+        sessionId,
         sourceNodeId,
+        targetWidth,
+        targetHeight,
         existingNodeId,
         null,
         modelId,
-      );
-      const budget = await studioApi.getBudget().catch(() => null);
-      set((state) => ({
-        activeSession: res.session,
-        budget: budget ?? state.budget,
-        generatingNodeIds: existingNodeId
-          ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
-          : state.generatingNodeIds,
-        isGenerating: false,
-      }));
-      return res.node;
-    } catch (err) {
-      set((state) => ({
-        generatingNodeIds: existingNodeId
-          ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
-          : state.generatingNodeIds,
-        isGenerating: false,
-        errorBanner: err instanceof Error ? err.message : 'Background removal failed.',
-      }));
-      return null;
-    }
-  },
+      ),
+    ),
 
   runCanvasNode: async (nodeId) => {
     const { activeSession, generatingNodeIds, models } = get();

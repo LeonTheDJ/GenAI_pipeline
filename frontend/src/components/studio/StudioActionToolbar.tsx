@@ -65,13 +65,13 @@ export function StudioActionToolbar({
         const toolPanel = toolDef.operation as StudioToolPanel;
         const isActive = activeStudioTool === toolPanel;
         const Icon = toolDef.icon;
-        const isRemBg = toolDef.operation === 'remove_bg';
+        const isAiTool = toolDef.operation === 'remove_bg' || toolDef.operation === 'upscale';
 
         return (
           <button
             key={toolDef.operation}
             type="button"
-            disabled={isRemBg && isGenerating}
+            disabled={isAiTool && isGenerating}
             onClick={() => setActiveStudioTool(isActive ? 'none' : toolPanel)}
             className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
               isActive
