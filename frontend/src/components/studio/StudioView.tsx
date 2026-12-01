@@ -21,15 +21,16 @@ export function StudioView() {
   const [isPromptNewMode, setIsPromptNewMode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const nodes = activeSession?.nodes ?? [];
+  const allNodes = activeSession?.nodes ?? [];
+  const studioNodes = allNodes.filter((n) => n.operation !== 'text');
   const selectedNode =
-    nodes.find((n) => n.id === activeSession?.selected_node_id) ??
-    [...nodes].reverse().find((n) => n.status === 'completed') ??
-    nodes[nodes.length - 1] ??
+    studioNodes.find((n) => n.id === activeSession?.selected_node_id) ??
+    [...studioNodes].reverse().find((n) => n.status === 'completed') ??
+    studioNodes[studioNodes.length - 1] ??
     null;
 
   const stageParentNode = selectedNode?.parent_node_id
-    ? nodes.find((n) => n.id === selectedNode.parent_node_id) ?? null
+    ? studioNodes.find((n) => n.id === selectedNode.parent_node_id) ?? null
     : null;
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export function StudioView() {
       </main>
 
       <SessionHistorySidebar
-        nodes={nodes}
+        nodes={studioNodes}
         selectedNodeId={selectedNode?.id ?? null}
         onSelectHistoryNode={handleSelectStep}
         onTriggerUpload={triggerFileUpload}

@@ -74,11 +74,11 @@ export function ZoomableImageViewer({
             setPanY(0);
           }}
           disabled={!isViewportModified}
-          tabIndex={isViewportModified ? 0 : -1}
-          aria-hidden={!isViewportModified}
           title="Reset zoom and position"
-          className={`ml-1 inline-flex items-center gap-1 rounded border border-brand-petrol/30 bg-brand-mintSoft px-2 py-0.5 text-[10px] font-bold text-brand-petrol hover:bg-brand-mint ${
-            isViewportModified ? '' : 'invisible pointer-events-none'
+          className={`ml-1 inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-bold transition ${
+            isViewportModified
+              ? 'border-brand-petrol/30 bg-brand-mintSoft text-brand-petrol hover:bg-brand-mint'
+              : 'cursor-not-allowed border-brand-border bg-brand-canvas text-brand-muted opacity-60'
           }`}
         >
           <RotateCcw className="h-3 w-3" />

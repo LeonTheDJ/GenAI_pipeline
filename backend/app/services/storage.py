@@ -340,6 +340,13 @@ class SessionStorageService:
 
         return candidate
 
+    def allocate_step_index(self, session: SessionGraph) -> int:
+        """Return a strictly increasing step index that never reuses deleted step numbers."""
+        max_existing = max((n.step_index for n in session.nodes), default=0)
+        next_idx = max(session.next_step_index, max_existing + 1)
+        session.next_step_index = next_idx + 1
+        return next_idx
+
     def save_uploaded_reference(
         self,
         session_id: Optional[str],
@@ -361,7 +368,7 @@ class SessionStorageService:
         (settings.assets_dir / saved_name).write_bytes(raw_bytes)
         local_url = f"/assets/{saved_name}"
 
-        step_index = len(session.nodes) + 1
+        step_index = self.allocate_step_index(session)
         node = GenerationNode(
             id=node_id,
             session_id=session.id,

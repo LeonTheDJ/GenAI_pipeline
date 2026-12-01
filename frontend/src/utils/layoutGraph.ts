@@ -7,8 +7,9 @@ export interface NodeDimensions {
 }
 
 const DEFAULT_WIDTH = 360;
-const DEFAULT_NODE_HEIGHT = 560;
-const TEXT_NODE_HEIGHT = 280;
+const DEFAULT_NODE_HEIGHT = 680;
+const TEXT_NODE_HEIGHT = 300;
+const NODE_MARGIN = 10;
 const MIN_GAP_X = 48;
 const MIN_GAP_Y = 48;
 
@@ -32,7 +33,8 @@ function resolveOverlaps(
     return posA.y - posB.y;
   });
 
-  for (let pass = 0; pass < ordered.length; pass += 1) {
+  const maxPasses = Math.max(ordered.length * 2, 1);
+  for (let pass = 0; pass < maxPasses; pass += 1) {
     let moved = false;
     for (let i = 0; i < ordered.length; i += 1) {
       const a = ordered[i];
@@ -86,12 +88,16 @@ export function computeDagrePositions(
 
   for (const node of nodes) {
     const measured = measuredDimensions?.[node.id];
-    const dims =
+    const rawDims =
       measured && measured.width > 0 && measured.height > 0
         ? measured
         : getFallbackDimensions(node);
-    dimsById[node.id] = dims;
-    g.setNode(node.id, { width: dims.width, height: dims.height });
+    const paddedDims = {
+      width: rawDims.width + NODE_MARGIN * 2,
+      height: rawDims.height + NODE_MARGIN * 2,
+    };
+    dimsById[node.id] = paddedDims;
+    g.setNode(node.id, { width: paddedDims.width, height: paddedDims.height });
   }
 
   for (const edge of edges) {

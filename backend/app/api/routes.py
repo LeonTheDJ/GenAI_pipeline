@@ -164,7 +164,7 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         else ("image" if not is_utility and effective_parent_id else None)
     )
 
-    step_idx = len(session.nodes) + 1
+    step_idx = session_storage.allocate_step_index(session)
     node_id = f"node_{uuid.uuid4().hex[:10]}"
     pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
     source_preview = (
@@ -473,7 +473,7 @@ async def generate_image(
         if req.position:
             target_node.position = req.position
     else:
-        step_idx = len(session.nodes) + 1
+        step_idx = session_storage.allocate_step_index(session)
         node_id = f"node_{uuid.uuid4().hex[:10]}"
         pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
         target_node = GenerationNode(
@@ -679,7 +679,7 @@ async def tool_remove_background(
         target_node.status = "running"
         target_node.error_message = None
     else:
-        step_idx = len(session.nodes) + 1
+        step_idx = session_storage.allocate_step_index(session)
         node_id = f"node_{uuid.uuid4().hex[:10]}"
         pos = req.position or session_storage.compute_next_position(session, source_node.id)
         target_node = GenerationNode(
@@ -802,7 +802,7 @@ async def tool_upscale_image(
         target_node.status = "running"
         target_node.error_message = None
     else:
-        step_idx = len(session.nodes) + 1
+        step_idx = session_storage.allocate_step_index(session)
         node_id = f"node_{uuid.uuid4().hex[:10]}"
         pos = req.position or session_storage.compute_next_position(session, source_node.id)
         target_node = GenerationNode(

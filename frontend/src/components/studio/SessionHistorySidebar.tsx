@@ -39,9 +39,14 @@ export function SessionHistorySidebar({
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const [filterTab, setFilterTab] = useState<'all' | 'favorites'>('all');
 
-  const favoriteCount = nodes.filter((n) => Boolean(n.is_favorite)).length;
+  const studioNodes = [...nodes]
+    .filter((n) => n.operation !== 'text')
+    .sort((a, b) => a.step_index - b.step_index || a.label.localeCompare(b.label));
+  const favoriteCount = studioNodes.filter((n) => Boolean(n.is_favorite)).length;
   const visibleNodes =
-    filterTab === 'favorites' ? nodes.filter((n) => Boolean(n.is_favorite)) : nodes;
+    filterTab === 'favorites'
+      ? studioNodes.filter((n) => Boolean(n.is_favorite))
+      : studioNodes;
 
   function handleToggleFavorite(node: GenerationNode): void {
     updateLocalNodeData(node.id, { is_favorite: !node.is_favorite });
@@ -52,7 +57,7 @@ export function SessionHistorySidebar({
     <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
       <div className="border-b border-brand-border px-4 py-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
+          <h2 className="text-sm font-bold text-brand-ink">Session History ({studioNodes.length})</h2>
           <button
             type="button"
             onClick={onTriggerUpload}
@@ -74,7 +79,7 @@ export function SessionHistorySidebar({
                 : 'text-brand-muted hover:text-brand-ink'
             }`}
           >
-            All ({nodes.length})
+            All ({studioNodes.length})
           </button>
           <button
             type="button"

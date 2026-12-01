@@ -159,6 +159,7 @@ class SessionGraph(BaseModel):
     nodes: list[GenerationNode] = Field(default_factory=list)
     edges: list[LineageEdge] = Field(default_factory=list)
     selected_node_id: Optional[str] = None
+    next_step_index: int = 1
 
 
 class SessionSummary(BaseModel):
