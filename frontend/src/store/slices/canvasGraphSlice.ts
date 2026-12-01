@@ -239,10 +239,14 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
     }
   },
 
-  autoLayoutCanvas: async () => {
+  autoLayoutCanvas: async (measuredDimensions) => {
     const { activeSession } = get();
     if (!activeSession || activeSession.nodes.length === 0) return;
-    const positions = computeDagrePositions(activeSession.nodes, activeSession.edges);
+    const positions = computeDagrePositions(
+      activeSession.nodes,
+      activeSession.edges,
+      measuredDimensions,
+    );
     set({
       activeSession: {
         ...activeSession,

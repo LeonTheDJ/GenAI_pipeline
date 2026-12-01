@@ -133,7 +133,9 @@ export interface CanvasGraphSlice {
   persistNodePatch: (nodeId: string) => Promise<void>;
   updateNodePositionLocal: (nodeId: string, position: NodePosition) => void;
   persistNodePositions: (positions: Record<string, NodePosition>) => Promise<void>;
-  autoLayoutCanvas: () => Promise<void>;
+  autoLayoutCanvas: (
+    measuredDimensions?: Record<string, { width: number; height: number }>,
+  ) => Promise<void>;
   deleteCanvasNode: (nodeId: string) => Promise<void>;
 }
 

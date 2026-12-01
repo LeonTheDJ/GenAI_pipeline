@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, Star, Upload } from 'lucide-react';
+import { Check, Loader2, Star, Upload } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 
@@ -35,6 +35,8 @@ export function SessionHistorySidebar({
 }: SessionHistorySidebarProps) {
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
+  const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
+  const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const [filterTab, setFilterTab] = useState<'all' | 'favorites'>('all');
 
   const favoriteCount = nodes.filter((n) => Boolean(n.is_favorite)).length;
@@ -99,6 +101,7 @@ export function SessionHistorySidebar({
           visibleNodes.map((node) => {
             const isCurrent = selectedNodeId === node.id;
             const isFavorite = Boolean(node.is_favorite);
+            const isCompared = compareNodeIds.includes(node.id);
             const parent = node.parent_node_id
               ? nodes.find((p) => p.id === node.parent_node_id)
               : null;
@@ -127,30 +130,60 @@ export function SessionHistorySidebar({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-bold text-brand-ink">
-                        {node.label}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleFavorite(node);
-                        }}
-                        aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
-                        title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded transition ${
-                          isFavorite
-                            ? 'text-amber-500 hover:bg-amber-50'
-                            : 'text-brand-subtle hover:bg-brand-canvas hover:text-amber-500'
-                        }`}
-                      >
-                        <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
-                      </button>
-                    </div>
-
-                    <div className="text-[10px] font-semibold text-brand-petrol/80">
-                      {formatDefaultStepDescription(node)}
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold text-brand-ink">
+                          {node.label}
+                        </span>
+                        <div className="text-[10px] font-semibold text-brand-petrol/80">
+                          {formatDefaultStepDescription(node)}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleFavorite(node);
+                          }}
+                          aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+                          title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded transition ${
+                            isFavorite
+                              ? 'text-amber-500 hover:bg-amber-50'
+                              : 'text-brand-subtle hover:bg-brand-canvas hover:text-amber-500'
+                          }`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+                        </button>
+                        {node.image_url ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCompareNode(node.id);
+                            }}
+                            aria-label={
+                              isCompared
+                                ? 'Remove from side-by-side comparison'
+                                : 'Select for side-by-side comparison'
+                            }
+                            title={
+                              isCompared
+                                ? 'Remove from side-by-side comparison'
+                                : 'Select for side-by-side comparison'
+                            }
+                            aria-pressed={isCompared}
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded border text-xs transition ${
+                              isCompared
+                                ? 'border-brand-petrol bg-brand-petrol text-white'
+                                : 'border-brand-border bg-white text-transparent hover:border-brand-petrol/60'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
 
                     <p className="mt-0.5 line-clamp-2 text-[11px] text-brand-muted">

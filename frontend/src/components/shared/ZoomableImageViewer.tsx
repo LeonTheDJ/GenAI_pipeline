@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
 
 export const STAGE_CHECKERBOARD: CSSProperties = {
   backgroundImage:
@@ -14,6 +14,7 @@ export interface ZoomableImageViewerProps {
   checkerboard?: boolean;
   maxHeightClass?: string;
   panTrackHeightClass?: string;
+  onFullScale?: () => void;
 }
 
 export function ZoomableImageViewer({
@@ -22,6 +23,7 @@ export function ZoomableImageViewer({
   checkerboard = false,
   maxHeightClass = 'max-h-[50vh]',
   panTrackHeightClass = 'h-40',
+  onFullScale,
 }: ZoomableImageViewerProps) {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
@@ -53,21 +55,35 @@ export function ZoomableImageViewer({
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
-        {isViewportModified ? (
+        {onFullScale ? (
           <button
             type="button"
-            onClick={() => {
-              setZoom(1);
-              setPanX(0);
-              setPanY(0);
-            }}
-            title="Reset zoom and position"
-            className="ml-1 inline-flex items-center gap-1 rounded border border-brand-petrol/30 bg-brand-mintSoft px-2 py-0.5 text-[10px] font-bold text-brand-petrol hover:bg-brand-mint"
+            onClick={onFullScale}
+            aria-label="Open full scale image viewer"
+            title="Open full scale viewer"
+            className="flex h-6 w-6 items-center justify-center rounded border border-brand-border bg-brand-canvas text-brand-petrol hover:bg-brand-mintSoft"
           >
-            <RotateCcw className="h-3 w-3" />
-            <span>Reset</span>
+            <Maximize2 className="h-3.5 w-3.5" />
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            setZoom(1);
+            setPanX(0);
+            setPanY(0);
+          }}
+          disabled={!isViewportModified}
+          tabIndex={isViewportModified ? 0 : -1}
+          aria-hidden={!isViewportModified}
+          title="Reset zoom and position"
+          className={`ml-1 inline-flex items-center gap-1 rounded border border-brand-petrol/30 bg-brand-mintSoft px-2 py-0.5 text-[10px] font-bold text-brand-petrol hover:bg-brand-mint ${
+            isViewportModified ? '' : 'invisible pointer-events-none'
+          }`}
+        >
+          <RotateCcw className="h-3 w-3" />
+          <span>Reset</span>
+        </button>
       </div>
 
       <div className="flex items-stretch gap-2.5">

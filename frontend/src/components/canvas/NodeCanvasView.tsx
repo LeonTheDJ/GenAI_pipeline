@@ -51,7 +51,7 @@ function NodeCanvasInner() {
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { zoomIn, zoomOut, fitView, screenToFlowPosition } = useReactFlow();
+  const { zoomIn, zoomOut, fitView, screenToFlowPosition, getNodes } = useReactFlow();
 
   useEffect(() => {
     if (activeSession?.selected_node_id) {
@@ -253,7 +253,18 @@ function NodeCanvasInner() {
   );
 
   async function handleAutoLayout(): Promise<void> {
-    await autoLayoutCanvas();
+    const measuredDimensions: Record<string, { width: number; height: number }> = {};
+    for (const flowNode of getNodes()) {
+      const width = flowNode.measured?.width ?? flowNode.width;
+      const height = flowNode.measured?.height ?? flowNode.height;
+      if (width && height) {
+        measuredDimensions[flowNode.id] = {
+          width: Math.ceil(width),
+          height: Math.ceil(height),
+        };
+      }
+    }
+    await autoLayoutCanvas(measuredDimensions);
     setTimeout(() => {
       void fitView({ padding: 0.2, duration: 300 });
     }, 50);

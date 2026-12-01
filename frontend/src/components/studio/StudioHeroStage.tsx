@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Code2, Columns2, Download, Loader2, Maximize2 } from 'lucide-react';
+import { Code2, Columns2, Download, Loader2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 import { RemoveBgIcon } from '../icons/StudioIcons';
@@ -115,23 +115,6 @@ export function StudioHeroStage({
 
         {selectedNode.image_url ? (
           <div className="flex items-center gap-2">
-            {stageImageSrc ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setPreviewModalImage({
-                    src: stageImageSrc,
-                    title: `${selectedNode.label} • Step #${selectedNode.step_index}`,
-                  })
-                }
-                aria-label="Open full scale image viewer"
-                title="Open full scale viewer"
-                className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
-              >
-                <Maximize2 className="h-3.5 w-3.5 text-brand-petrol" />
-                <span>Full Scale</span>
-              </button>
-            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -171,6 +154,12 @@ export function StudioHeroStage({
               src={stageImageSrc}
               alt={selectedNode.prompt}
               checkerboard={showCheckerboard}
+              onFullScale={() =>
+                setPreviewModalImage({
+                  src: stageImageSrc,
+                  title: `${selectedNode.label} • Step #${selectedNode.step_index}`,
+                })
+              }
             />
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-brand-ink">
