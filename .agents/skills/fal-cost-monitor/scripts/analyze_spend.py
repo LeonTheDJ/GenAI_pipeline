@@ -10,7 +10,7 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Output raw JSON summary")
     args = parser.parse_args()
 
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = Path(__file__).resolve().parents[4]
     backend_dir = repo_root / "backend"
     sys.path.insert(0, str(backend_dir))
 

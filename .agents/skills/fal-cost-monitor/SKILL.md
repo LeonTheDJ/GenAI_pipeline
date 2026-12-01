@@ -28,7 +28,7 @@ This skill provides deterministic cost tracking and spend analysis for the GenAI
 Run the analysis script from the workspace root using the backend virtual environment:
 
 ```powershell
-backend\.venv\Scripts\python.exe skills\fal-cost-monitor\scripts\analyze_spend.py
+backend\.venv\Scripts\python.exe .agents\skills\fal-cost-monitor\scripts\analyze_spend.py
 ```
 
 Optional flags:
