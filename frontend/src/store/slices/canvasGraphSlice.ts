@@ -181,11 +181,15 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
     if (!node) return;
     try {
       if (node.operation === 'upload') {
-        await studioApi.updateNode(activeSession.id, nodeId, { label: node.label });
+        await studioApi.updateNode(activeSession.id, nodeId, {
+          label: node.label,
+          is_favorite: Boolean(node.is_favorite),
+        });
         return;
       }
       await studioApi.updateNode(activeSession.id, nodeId, {
         label: node.label,
+        is_favorite: Boolean(node.is_favorite),
         model_id: node.model_id,
         operation: node.operation,
         prompt: node.prompt,

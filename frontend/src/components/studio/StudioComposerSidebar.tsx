@@ -8,10 +8,10 @@ import type {
   ModelDescriptor,
   StudioToolPanel,
 } from '../../types/studio';
-import { CopilotSlot } from '../copilot/CopilotSlot';
 import { LoadImageIcon, TextPromptIcon } from '../icons/StudioIcons';
 import { ModelParametersForm } from '../shared/ModelParametersForm';
 import {
+  BaseQualityDropdown,
   Img2ImgModelSelect,
   RefineQualityDropdown,
 } from '../shared/RefineQualityFields';
@@ -93,7 +93,7 @@ function RefineComposerModelSection({
         }
       />
 
-      <CollapsibleSection title="Advanced Parameters">
+      <CollapsibleSection title="Advanced Settings">
         <Img2ImgModelSelect
           id="studio-img2img-model"
           modelId={composer.modelId}
@@ -147,121 +147,130 @@ function BaseComposerModelSection({
   ];
 
   return (
-    <>
-      <div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-brand-ink">Model</span>
-          <div className="inline-flex rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[11px] font-semibold">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTierFilter(tab.id)}
-                className={`rounded-[6px] px-2 py-0.5 transition ${
-                  tierFilter === tab.id
-                    ? 'bg-white font-bold text-brand-petrol shadow-sm'
-                    : 'text-brand-muted hover:text-brand-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+    <div className="space-y-3">
+      <BaseQualityDropdown
+        id="studio-base-quality-select"
+        modelId={composer.modelId}
+        activeModel={activeModel}
+        onSelect={(modelId) => updateComposer({ modelId })}
+      />
+
+      <CollapsibleSection title="Advanced Settings">
+        <div>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brand-ink">Available Models</span>
+            <div className="inline-flex rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[10px] font-semibold">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTierFilter(tab.id)}
+                  className={`rounded-[6px] px-1.5 py-0.5 transition ${
+                    tierFilter === tab.id
+                      ? 'bg-white font-bold text-brand-petrol shadow-sm'
+                      : 'text-brand-muted hover:text-brand-ink'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-2 space-y-2">
+            {visibleModels.map((model) => {
+              const isSelected = composer.modelId === model.id;
+              const needsSourceButMissing =
+                model.requires_source_image && !composer.parentNodeId && !selectedNode?.image_url;
+
+              const cardClass = isSelected
+                ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                : 'border-brand-border bg-white hover:border-brand-petrol/50';
+              const badgeClass =
+                model.cost_tier === 'budget'
+                  ? 'bg-brand-mint text-brand-petrol'
+                  : 'bg-brand-canvas text-brand-muted';
+
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  disabled={needsSourceButMissing}
+                  onClick={() => updateComposer({ modelId: model.id })}
+                  className={`w-full rounded-btn border p-2.5 text-left transition ${cardClass} ${
+                    needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-brand-ink">{model.name}</div>
+                      <div className="text-[11px] text-brand-muted">
+                        {model.tagline} • <span className="text-brand-subtle">{model.provider}</span>
+                      </div>
+                    </div>
+                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${badgeClass}`}>
+                      {model.cost_label}
+                    </span>
+                  </div>
+                  {needsSourceButMissing ? (
+                    <p className="mt-1 text-[10px] text-amber-700">
+                      Generate or upload a base image first to use image-to-image editing.
+                    </p>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="mt-2 space-y-2">
-          {visibleModels.map((model) => {
-            const isSelected = composer.modelId === model.id;
-            const needsSourceButMissing =
-              model.requires_source_image && !composer.parentNodeId && !selectedNode?.image_url;
+        {styleParamSpec ? (
+          <div>
+            <label
+              htmlFor="studio-style-preset"
+              className="block text-xs font-bold uppercase tracking-wide text-brand-muted"
+            >
+              {styleParamSpec.label}
+            </label>
+            <select
+              id="studio-style-preset"
+              value={composer.parameters.style_preset ?? String(styleParamSpec.default ?? '')}
+              onChange={(e) =>
+                updateComposer({
+                  parameters: { ...composer.parameters, style_preset: e.target.value },
+                })
+              }
+              className="mt-1 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm text-brand-ink focus:border-brand-petrol focus:outline-none"
+            >
+              {styleParamSpec.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
-            const cardClass = isSelected
-              ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
-              : 'border-brand-border bg-white hover:border-brand-petrol/50';
-            const badgeClass =
-              model.cost_tier === 'budget'
-                ? 'bg-brand-mint text-brand-petrol'
-                : 'bg-brand-canvas text-brand-muted';
-
-            return (
-              <button
-                key={model.id}
-                type="button"
-                disabled={needsSourceButMissing}
-                onClick={() => updateComposer({ modelId: model.id })}
-                className={`w-full rounded-btn border p-3 text-left transition ${cardClass} ${
-                  needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-brand-ink">{model.name}</div>
-                    <div className="text-xs text-brand-muted">
-                      {model.tagline} • <span className="text-brand-subtle">{model.provider}</span>
-                    </div>
-                  </div>
-                  <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${badgeClass}`}>
-                    {model.cost_label}
-                  </span>
-                </div>
-                {needsSourceButMissing ? (
-                  <p className="mt-1 text-[11px] text-amber-700">
-                    Generate or upload a base image first to use image-to-image editing.
-                  </p>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {styleParamSpec ? (
-        <div>
-          <label
-            htmlFor="studio-style-preset"
-            className="block text-xs font-bold uppercase tracking-wide text-brand-muted"
-          >
-            {styleParamSpec.label}
-          </label>
-          <select
-            id="studio-style-preset"
-            value={composer.parameters.style_preset ?? String(styleParamSpec.default ?? '')}
-            onChange={(e) =>
+        {strengthParamSpec ? (
+          <RangeSliderField
+            id="studio-strength-slider"
+            label={strengthParamSpec.label}
+            value={composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)}
+            min={strengthParamSpec.min_val ?? 0.1}
+            max={strengthParamSpec.max_val ?? 0.95}
+            step={strengthParamSpec.step ?? 0.05}
+            valueDisplay={(
+              composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)
+            ).toFixed(2)}
+            description={strengthParamSpec.description}
+            onChange={(strength) =>
               updateComposer({
-                parameters: { ...composer.parameters, style_preset: e.target.value },
+                parameters: { ...composer.parameters, strength },
               })
             }
-            className="mt-1 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm text-brand-ink focus:border-brand-petrol focus:outline-none"
-          >
-            {styleParamSpec.options.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-
-      {strengthParamSpec ? (
-        <RangeSliderField
-          id="studio-strength-slider"
-          label={strengthParamSpec.label}
-          value={composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)}
-          min={strengthParamSpec.min_val ?? 0.1}
-          max={strengthParamSpec.max_val ?? 0.95}
-          step={strengthParamSpec.step ?? 0.05}
-          valueDisplay={(
-            composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)
-          ).toFixed(2)}
-          description={strengthParamSpec.description}
-          onChange={(strength) =>
-            updateComposer({
-              parameters: { ...composer.parameters, strength },
-            })
-          }
-        />
-      ) : null}
-    </>
+          />
+        ) : null}
+      </CollapsibleSection>
+    </div>
   );
 }
 
@@ -285,6 +294,7 @@ export function StudioComposerSidebar({
   const composer = useStudioStore((s) => s.composer);
   const isGenerating = useStudioStore((s) => s.isGenerating);
   const activeStudioTool = useStudioStore((s) => s.activeStudioTool);
+  const studioToolForceNew = useStudioStore((s) => s.studioToolForceNew);
   const uiRefreshNonce = useStudioStore((s) => s.uiRefreshNonce);
 
   const updateComposer = useStudioStore((s) => s.updateComposer);
@@ -327,6 +337,13 @@ export function StudioComposerSidebar({
       (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id),
   );
 
+  const isEditingSelectedStep = Boolean(
+    selectedNode &&
+      !isPromptNewMode &&
+      !isRefineMode &&
+      (!canOpenToolDrawer || (selectedNode.operation === activeStudioTool && !studioToolForceNew)),
+  );
+
   const headerTitle = getSidebarHeaderTitle(
     canOpenToolDrawer,
     activeStudioTool,
@@ -339,14 +356,23 @@ export function StudioComposerSidebar({
 
   return (
     <aside className="flex w-[350px] shrink-0 flex-col border-r border-brand-border bg-white">
-      <div className="flex items-center justify-between border-b border-brand-border px-4 py-2.5">
-        <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
-          {headerTitle}
-        </span>
+      <div className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-2.5">
+        {isEditingSelectedStep && selectedNode ? (
+          <div className="min-w-0 flex-1">
+            <EditableNodeTitle node={selectedNode} variant="card-header" />
+            <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-brand-muted">
+              Edit Step #{selectedNode.step_index}
+            </div>
+          </div>
+        ) : (
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
+            {headerTitle}
+          </span>
+        )}
         <button
           type="button"
           onClick={onStartPromptNew}
-          className="inline-flex items-center gap-1 rounded-btn border border-brand-petrol/40 bg-brand-mintSoft px-2.5 py-1 text-[11px] font-bold text-brand-petrol transition hover:bg-brand-mint"
+          className="inline-flex shrink-0 items-center gap-1 rounded-btn border border-brand-petrol/40 bg-brand-mintSoft px-2.5 py-1 text-[11px] font-bold text-brand-petrol transition hover:bg-brand-mint"
         >
           <Plus className="h-3 w-3" />
           <span>Prompt New Image</span>
@@ -355,7 +381,7 @@ export function StudioComposerSidebar({
 
       {canOpenToolDrawer && selectedNode ? (
         <StudioToolDrawer
-          key={`${selectedNode.id}_${uiRefreshNonce}`}
+          key={`${selectedNode.id}_${activeStudioTool}_${studioToolForceNew ? 'new' : 'edit'}_${uiRefreshNonce}`}
           selectedNode={selectedNode}
           onPreviewChange={onPreviewChange}
           onTriggerUpload={onTriggerUpload}
@@ -363,9 +389,6 @@ export function StudioComposerSidebar({
       ) : (
         <>
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
-            {selectedNode && !isPromptNewMode ? (
-              <EditableNodeTitle node={selectedNode} variant="panel-box" />
-            ) : null}
 
             {parentNode ? (
               <div className="rounded-btn border border-brand-petrol bg-brand-mint px-3.5 py-2.5 text-xs text-brand-ink">
@@ -424,17 +447,22 @@ export function StudioComposerSidebar({
               />
 
               {isRefineMode ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {KONTEXT_STYLE_CHIPS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => updateComposer({ prompt: chip })}
-                      className="rounded-full border border-brand-border bg-brand-canvas px-2.5 py-1 text-[10px] font-semibold text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft"
-                    >
-                      {formatStyleChipShortLabel(chip)}
-                    </button>
-                  ))}
+                <div className="mt-2">
+                  <select
+                    aria-label="Prompt suggestions"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) updateComposer({ prompt: e.target.value });
+                    }}
+                    className="w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none"
+                  >
+                    <option value="">Prompt suggestions...</option>
+                    {KONTEXT_STYLE_CHIPS.map((chip) => (
+                      <option key={chip} value={chip}>
+                        {formatStyleChipShortLabel(chip)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               ) : null}
 
@@ -458,10 +486,6 @@ export function StudioComposerSidebar({
                   </select>
                 </div>
               ) : null}
-
-              <div className="mt-2">
-                <CopilotSlot />
-              </div>
             </div>
 
             <div className="rounded-btn border border-brand-border bg-brand-canvas/40 p-3">

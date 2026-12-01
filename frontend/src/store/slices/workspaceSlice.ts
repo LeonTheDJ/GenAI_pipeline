@@ -15,12 +15,14 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
 
   viewMode: 'studio',
   activeStudioTool: 'none',
+  studioToolForceNew: false,
   keyStatus: null,
   budget: null,
   customApiKey: getStoredCustomKey(),
   isApiKeyModalOpen: false,
   isCompareModalOpen: false,
   compareNodeIds: [],
+  previewModalImage: null,
 
   initialize: async () => {
     if (get().loadingInit) return;
@@ -112,6 +114,7 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
         budget: budget ?? state.budget,
         activeSession: freshSession,
         activeStudioTool: nextStudioTool,
+        studioToolForceNew: false,
       }));
     } catch (err) {
       set({
@@ -135,9 +138,11 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
   },
 
   setViewMode: (mode) => set({ viewMode: mode }),
-  setActiveStudioTool: (tool) => set({ activeStudioTool: tool }),
+  setActiveStudioTool: (tool, forceNew = false) =>
+    set({ activeStudioTool: tool, studioToolForceNew: forceNew }),
   setApiKeyModalOpen: (open) => set({ isApiKeyModalOpen: open }),
   setCompareModalOpen: (open) => set({ isCompareModalOpen: open }),
+  setPreviewModalImage: (preview) => set({ previewModalImage: preview }),
 
   toggleCompareNode: (nodeId) =>
     set((state) => {

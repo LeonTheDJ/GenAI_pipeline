@@ -44,6 +44,7 @@ export function useStudioToolSession(
 ): StudioToolSession {
   const activeSession = useStudioStore((s) => s.activeSession);
   const activeStudioTool = useStudioStore((s) => s.activeStudioTool);
+  const studioToolForceNew = useStudioStore((s) => s.studioToolForceNew);
   const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
   const addModularNode = useStudioStore((s) => s.addModularNode);
   const updateToolNodeParams = useStudioStore((s) => s.updateToolNodeParams);
@@ -66,7 +67,7 @@ export function useStudioToolSession(
       n.id !== selectedNode.id,
   );
 
-  const isEditingExistingNode = selectedNode.operation === activeStudioTool;
+  const isEditingExistingNode = selectedNode.operation === activeStudioTool && !studioToolForceNew;
   const incomingEdges = edges.filter((e) => e.target === selectedNode.id);
   const reversedIncoming = [...incomingEdges].reverse();
 

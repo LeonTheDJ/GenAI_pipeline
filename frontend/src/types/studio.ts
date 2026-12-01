@@ -29,16 +29,32 @@ export const OPERATION_TITLES: Record<NodeOperation, string> = {
   blend: 'Blend Images',
 };
 
-export type RefineQuality = 'medium' | 'high';
+export type RefineQuality = 'low' | 'medium' | 'high';
+export type BaseQuality = 'low' | 'medium' | 'high';
 
 export const REFINE_QUALITY_MODELS: Record<RefineQuality, string> = {
-  medium: 'fast-lightning-img2img',
+  low: 'fast-lightning-img2img',
+  medium: 'flux-dev-img2img',
   high: 'flux-kontext',
 };
 
+export const BASE_QUALITY_MODELS: Record<BaseQuality, string> = {
+  low: 'sana',
+  medium: 'flux-schnell',
+  high: 'imagen-4',
+};
+
 export function resolveQualitySelection(modelId: string): RefineQuality | 'custom' {
-  if (modelId === 'fast-lightning-img2img') return 'medium';
+  if (modelId === 'fast-lightning-img2img') return 'low';
+  if (modelId === 'flux-dev-img2img') return 'medium';
   if (modelId === 'flux-kontext') return 'high';
+  return 'custom';
+}
+
+export function resolveBaseQualitySelection(modelId: string): BaseQuality | 'custom' {
+  if (modelId === 'sana') return 'low';
+  if (modelId === 'flux-schnell') return 'medium';
+  if (modelId === 'imagen-4') return 'high';
   return 'custom';
 }
 
@@ -225,6 +241,7 @@ export interface GenerationNode {
   parent_node_id?: string | null;
   step_index: number;
   label: string;
+  is_favorite?: boolean;
   operation: NodeOperation;
   status: 'draft' | 'running' | 'completed' | 'error';
   model_id: string;
@@ -284,7 +301,6 @@ export interface KeyStatusResponse {
   configured: boolean;
   source: 'ui_override' | 'env' | 'missing';
   masked_preview?: string | null;
-  copilot_enabled: boolean;
   video_endpoints_blocked: boolean;
 }
 

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import type { GenerationNode } from '../../../types/studio';
-import { EditableNodeTitle } from '../../ui/EditableNodeTitle';
 
 export interface ToolDrawerRootProps {
   children: ReactNode;
@@ -46,9 +45,8 @@ export interface ToolDrawerStepNameProps {
   visible: boolean;
 }
 
-function ToolDrawerStepName({ selectedNode, visible }: ToolDrawerStepNameProps) {
-  if (!visible) return null;
-  return <EditableNodeTitle node={selectedNode} variant="panel-box" />;
+function ToolDrawerStepName(_props: ToolDrawerStepNameProps) {
+  return null;
 }
 
 export interface ToolDrawerCommitFooterProps {

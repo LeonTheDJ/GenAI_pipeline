@@ -9,7 +9,6 @@ ROOT_DIR = BACKEND_DIR.parent
 
 class Settings(BaseSettings):
     fal_key: str = ""
-    copilot_enabled: bool = False
     mirror_remote_images: bool = True
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB
     cors_origins: list[str] = [

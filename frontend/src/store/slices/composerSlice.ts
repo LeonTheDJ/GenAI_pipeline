@@ -48,6 +48,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
     set({
       viewMode: 'studio',
       activeStudioTool: 'none',
+      studioToolForceNew: false,
       composer: {
         prompt: '',
         modelId: defaultModel,

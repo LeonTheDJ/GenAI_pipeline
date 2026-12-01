@@ -11,7 +11,6 @@ class KeyStatusResponse(BaseModel):
     configured: bool
     source: Literal["ui_override", "env", "missing"]
     masked_preview: Optional[str] = None
-    copilot_enabled: bool = False
     video_endpoints_blocked: bool = True
 
 
@@ -37,20 +36,17 @@ def inspect_key_status(x_fal_key: Optional[str] = None) -> KeyStatusResponse:
             configured=True,
             source="ui_override",
             masked_preview=mask_api_key(x_fal_key),
-            copilot_enabled=settings.copilot_enabled,
         )
     if _is_usable_key(settings.fal_key):
         return KeyStatusResponse(
             configured=True,
             source="env",
             masked_preview=mask_api_key(settings.fal_key),
-            copilot_enabled=settings.copilot_enabled,
         )
     return KeyStatusResponse(
         configured=False,
         source="missing",
         masked_preview=None,
-        copilot_enabled=settings.copilot_enabled,
     )
 
 

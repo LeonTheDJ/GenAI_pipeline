@@ -196,6 +196,7 @@ export const studioApi = {
     nodeId: string,
     payload: {
       label?: string;
+      is_favorite?: boolean;
       model_id?: string;
       operation?: NodeOperation;
       prompt?: string;

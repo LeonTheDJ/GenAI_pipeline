@@ -1,4 +1,5 @@
-import { Check, Loader2, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { Loader2, Star, Upload } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 
@@ -25,33 +26,72 @@ export function SessionHistorySidebar({
   onSelectHistoryNode,
   onTriggerUpload,
 }: SessionHistorySidebarProps) {
-  const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
-  const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+  const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
+  const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
+  const [filterTab, setFilterTab] = useState<'all' | 'favorites'>('all');
+
+  const favoriteCount = nodes.filter((n) => Boolean(n.is_favorite)).length;
+  const visibleNodes =
+    filterTab === 'favorites' ? nodes.filter((n) => Boolean(n.is_favorite)) : nodes;
+
+  function handleToggleFavorite(node: GenerationNode): void {
+    updateLocalNodeData(node.id, { is_favorite: !node.is_favorite });
+    void persistNodePatch(node.id);
+  }
 
   return (
     <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
-      <div className="flex items-center justify-between border-b border-brand-border px-4 py-3.5">
-        <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
-        <button
-          type="button"
-          onClick={onTriggerUpload}
-          title="Upload a local reference image"
-          className="inline-flex items-center gap-1 rounded-btn border border-brand-border px-2 py-1 text-[11px] font-bold text-brand-ink hover:bg-brand-canvas"
-        >
-          <Upload className="h-3 w-3 text-brand-petrol" />
-          <span>Upload</span>
-        </button>
+      <div className="border-b border-brand-border px-4 py-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-brand-ink">Session History ({nodes.length})</h2>
+          <button
+            type="button"
+            onClick={onTriggerUpload}
+            title="Upload a local reference image"
+            className="inline-flex items-center gap-1 rounded-btn border border-brand-border px-2 py-1 text-[11px] font-bold text-brand-ink hover:bg-brand-canvas"
+          >
+            <Upload className="h-3 w-3 text-brand-petrol" />
+            <span>Upload</span>
+          </button>
+        </div>
+
+        <div className="mt-2.5 inline-flex w-full rounded-btn border border-brand-border bg-brand-canvas p-0.5 text-[11px] font-semibold">
+          <button
+            type="button"
+            onClick={() => setFilterTab('all')}
+            className={`flex-1 rounded-[6px] px-2 py-1 transition ${
+              filterTab === 'all'
+                ? 'bg-white font-bold text-brand-petrol shadow-sm'
+                : 'text-brand-muted hover:text-brand-ink'
+            }`}
+          >
+            All ({nodes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterTab('favorites')}
+            className={`flex-1 rounded-[6px] px-2 py-1 transition ${
+              filterTab === 'favorites'
+                ? 'bg-white font-bold text-brand-petrol shadow-sm'
+                : 'text-brand-muted hover:text-brand-ink'
+            }`}
+          >
+            Favorites ({favoriteCount})
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
-        {nodes.length === 0 ? (
+        {visibleNodes.length === 0 ? (
           <p className="py-10 text-center text-xs text-brand-subtle">
-            Generated images, prompts, and models will be tracked here automatically.
+            {filterTab === 'favorites'
+              ? 'No favorite steps yet. Click the star on any step to mark it.'
+              : 'Generated images, prompts, and models will be tracked here automatically.'}
           </p>
         ) : (
-          nodes.map((node) => {
+          visibleNodes.map((node) => {
             const isCurrent = selectedNodeId === node.id;
-            const isCompared = compareNodeIds.includes(node.id);
+            const isFavorite = Boolean(node.is_favorite);
             const parent = node.parent_node_id
               ? nodes.find((p) => p.id === node.parent_node_id)
               : null;
@@ -84,23 +124,22 @@ export function SessionHistorySidebar({
                       <span className="truncate text-xs font-bold text-brand-ink">
                         {node.label}
                       </span>
-                      {node.image_url ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCompareNode(node.id);
-                          }}
-                          title="Select for side-by-side comparison"
-                          className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${
-                            isCompared
-                              ? 'border-brand-petrol bg-brand-petrol text-white'
-                              : 'border-brand-border bg-white text-transparent hover:border-brand-petrol'
-                          }`}
-                        >
-                          <Check className="h-3 w-3" />
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleFavorite(node);
+                        }}
+                        aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+                        title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded transition ${
+                          isFavorite
+                            ? 'text-amber-500 hover:bg-amber-50'
+                            : 'text-brand-subtle hover:bg-brand-canvas hover:text-amber-500'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+                      </button>
                     </div>
 
                     <div className="text-[10px] font-semibold text-brand-petrol/80">

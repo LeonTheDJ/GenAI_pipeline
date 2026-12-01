@@ -4,6 +4,7 @@ import { NodeCanvasView } from './components/canvas/NodeCanvasView';
 import { ApiKeyModal } from './components/layout/ApiKeyModal';
 import { CompareModal } from './components/layout/CompareModal';
 import { HeaderBar } from './components/layout/HeaderBar';
+import { ImageLightboxModal } from './components/layout/ImageLightboxModal';
 import { StudioView } from './components/studio/StudioView';
 import { useStudioStore } from './store/useStudioStore';
 
@@ -64,6 +65,7 @@ export function App() {
 
       <ApiKeyModal />
       <CompareModal />
+      <ImageLightboxModal />
     </div>
   );
 }

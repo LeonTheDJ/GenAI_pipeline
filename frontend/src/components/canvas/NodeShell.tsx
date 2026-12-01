@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
-import { ArrowRight, Check, GitBranchPlus, Loader2, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, GitBranchPlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react';
 import type { PortSpec } from '../../nodes/baseNode';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
@@ -76,13 +76,26 @@ function NodeShellRoot({
   ]);
 
   const widthClass = size === 'wide' ? 'w-[355px]' : 'w-[320px]';
+  const isFavorite = Boolean(record.is_favorite);
   const borderClass = isSelected
     ? 'border-2 border-brand-petrol ring-2 ring-brand-mint'
-    : 'border-brand-border hover:border-brand-petrol/60';
+    : isFavorite
+      ? 'border-2 border-amber-400 ring-2 ring-amber-200/80'
+      : 'border-brand-border hover:border-brand-petrol/60';
 
   return (
     <NodeShellContext.Provider value={{ record, isSelected, size }}>
-      <div className={`${widthClass} rounded-card border bg-white shadow-md transition ${borderClass}`}>
+      <div
+        className={`relative ${widthClass} rounded-card border bg-white shadow-md transition ${borderClass}`}
+      >
+        {isFavorite ? (
+          <div
+            title="Favorite step"
+            className="pointer-events-none absolute -right-3 -top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-white shadow-md"
+          >
+            <Star className="h-4 w-4 fill-white" />
+          </div>
+        ) : null}
         {children}
       </div>
     </NodeShellContext.Provider>
@@ -103,9 +116,12 @@ function NodeShellHeader({
   const { record, isSelected, size } = useNodeShellContext();
   const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+  const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
+  const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
 
   const isCompared = compareNodeIds.includes(record.id);
+  const isFavorite = Boolean(record.is_favorite);
   const paddingClass = size === 'wide' ? 'px-3.5 py-2.5' : 'px-3 py-2';
   const bgClass = isSelected ? 'bg-brand-mint' : 'bg-brand-mintSoft/70';
 
@@ -126,6 +142,23 @@ function NodeShellHeader({
       </div>
 
       <div className="nodrag flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            updateLocalNodeData(record.id, { is_favorite: !isFavorite });
+            void persistNodePatch(record.id);
+          }}
+          aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+          title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+          className={`nodrag inline-flex h-6 w-6 items-center justify-center rounded border text-xs transition ${
+            isFavorite
+              ? 'border-amber-400 bg-amber-50 text-amber-500'
+              : 'border-brand-border bg-white text-brand-muted hover:text-amber-500'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+        </button>
+
         {showCompareToggle && record.image_url ? (
           <button
             type="button"
@@ -181,6 +214,7 @@ function NodeShellImagePreview({
   badge,
 }: NodeShellImagePreviewProps) {
   const { record, size } = useNodeShellContext();
+  const setPreviewModalImage = useStudioStore((s) => s.setPreviewModalImage);
   const imgHeightClass = size === 'wide' ? 'h-44' : 'h-36';
 
   if (isRunning) {
@@ -203,6 +237,21 @@ function NodeShellImagePreview({
           className={`${imgHeightClass} w-full object-contain`}
           style={checkerboard ? CHECKERBOARD_STYLE : undefined}
         />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreviewModalImage({
+              src: imageSrc,
+              title: `${record.label} • Step #${record.step_index}`,
+            });
+          }}
+          aria-label="Open full scale image viewer"
+          title="Open full scale viewer"
+          className="nodrag absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded bg-black/65 text-white transition hover:bg-brand-petrol"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+        </button>
         {badge ? (
           <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
             {badge}

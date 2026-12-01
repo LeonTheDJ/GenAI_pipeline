@@ -1,28 +1,39 @@
-import { useState, type CSSProperties } from 'react';
-import { Code2, Download, GitBranch, Loader2, Minus, Plus, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Code2, Columns2, Download, Loader2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 import { RemoveBgIcon } from '../icons/StudioIcons';
+import { ZoomableImageViewer } from '../shared/ZoomableImageViewer';
 
-const STAGE_CHECKERBOARD: CSSProperties = {
-  backgroundImage:
-    'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
-  backgroundSize: '14px 14px',
-  backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-};
-
-function resolveStageImageSrc(
-  selectedNode: GenerationNode,
-  toolPreviewUrl: string | null,
-  showMaskOnStage: boolean,
-): string | null {
-  if (toolPreviewUrl) {
-    return toolPreviewUrl;
-  }
-  if (selectedNode.operation === 'remove_bg' && showMaskOnStage && selectedNode.mask_url) {
-    return selectedNode.mask_url;
-  }
-  return selectedNode.image_url ?? null;
+function extractAlphaMaskDataUrl(srcUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Could not initialize 2D context for alpha preview'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3];
+        data[i] = alpha;
+        data[i + 1] = alpha;
+        data[i + 2] = alpha;
+        data[i + 3] = 255;
+      }
+      ctx.putImageData(imageData, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('Failed to load image for alpha extraction'));
+    img.src = srcUrl;
+  });
 }
 
 export interface StudioHeroStageProps {
@@ -38,19 +49,45 @@ export function StudioHeroStage({
   toolPreviewUrl,
   onSelectParent,
 }: StudioHeroStageProps) {
-  const setViewMode = useStudioStore((s) => s.setViewMode);
+  const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
+  const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+  const setCompareModalOpen = useStudioStore((s) => s.setCompareModalOpen);
 
   const [showNormalizedPayload, setShowNormalizedPayload] = useState(false);
   const [showMaskOnStage, setShowMaskOnStage] = useState(false);
-  const [stageZoom, setStageZoom] = useState(1);
-  const [stagePanX, setStagePanX] = useState(0);
-  const [stagePanY, setStagePanY] = useState(0);
+  const [generatedAlphaUrl, setGeneratedAlphaUrl] = useState<string | null>(null);
+
+  const baseStageSrc = toolPreviewUrl ?? selectedNode.image_url ?? null;
+
+  useEffect(() => {
+    if (!showMaskOnStage || !baseStageSrc) {
+      setGeneratedAlphaUrl(null);
+      return;
+    }
+    if (!toolPreviewUrl && selectedNode.mask_url) {
+      setGeneratedAlphaUrl(selectedNode.mask_url);
+      return;
+    }
+
+    let cancelled = false;
+    void extractAlphaMaskDataUrl(baseStageSrc)
+      .then((url) => {
+        if (!cancelled) setGeneratedAlphaUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setGeneratedAlphaUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showMaskOnStage, baseStageSrc, toolPreviewUrl, selectedNode.mask_url]);
 
   const defaultDesc = formatDefaultStepDescription(selectedNode);
-  const stageImageSrc = resolveStageImageSrc(selectedNode, toolPreviewUrl, showMaskOnStage);
-  const showCheckerboard = selectedNode.operation === 'remove_bg' || Boolean(toolPreviewUrl);
+  const stageImageSrc =
+    showMaskOnStage && generatedAlphaUrl ? generatedAlphaUrl : baseStageSrc;
+  const showCheckerboard =
+    !showMaskOnStage && (selectedNode.operation === 'remove_bg' || Boolean(toolPreviewUrl));
   const hasPayload = Object.keys(selectedNode.normalized_fal_arguments || {}).length > 0;
-  const isViewportModified = stageZoom !== 1 || stagePanX !== 0 || stagePanY !== 0;
 
   return (
     <>
@@ -75,14 +112,21 @@ export function StudioHeroStage({
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setViewMode('canvas')}
-          className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
-        >
-          <GitBranch className="h-3.5 w-3.5 text-brand-petrol" />
-          <span>Inspect Lineage & Advanced Params in Node Canvas</span>
-        </button>
+        {selectedNode.image_url ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (!compareNodeIds.includes(selectedNode.id)) {
+                toggleCompareNode(selectedNode.id);
+              }
+              setCompareModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-petrol"
+          >
+            <Columns2 className="h-3.5 w-3.5 text-brand-petrol" />
+            <span>Compare Side-by-Side</span>
+          </button>
+        ) : null}
       </div>
 
       <div className="my-4 flex flex-1 flex-col items-center justify-center">
@@ -103,90 +147,11 @@ export function StudioHeroStage({
           </div>
         ) : selectedNode.image_url && stageImageSrc ? (
           <div className="flex flex-col items-center">
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-white px-2 py-1 text-xs shadow-sm">
-              <button
-                type="button"
-                onClick={() => setStageZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                aria-label="Zoom out stage image"
-                title="Zoom out"
-                className="flex h-6 w-6 items-center justify-center rounded border border-brand-border bg-brand-canvas text-brand-ink hover:bg-brand-mintSoft"
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </button>
-              <span className="min-w-[46px] text-center font-mono text-[11px] font-bold text-brand-ink">
-                {Math.round(stageZoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setStageZoom((z) => Math.min(4.0, Number((z + 0.25).toFixed(2))))}
-                aria-label="Zoom in stage image"
-                title="Zoom in"
-                className="flex h-6 w-6 items-center justify-center rounded border border-brand-border bg-brand-canvas text-brand-ink hover:bg-brand-mintSoft"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-              {isViewportModified ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStageZoom(1);
-                    setStagePanX(0);
-                    setStagePanY(0);
-                  }}
-                  title="Reset zoom and position"
-                  className="ml-1 inline-flex items-center gap-1 rounded border border-brand-petrol/30 bg-brand-mintSoft px-2 py-0.5 text-[10px] font-bold text-brand-petrol hover:bg-brand-mint"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>Reset</span>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex items-stretch gap-2.5">
-              <div className="overflow-hidden rounded-card border border-brand-border bg-white p-2 shadow-md">
-                <img
-                  src={stageImageSrc}
-                  alt={selectedNode.prompt}
-                  className="max-h-[50vh] max-w-full rounded-[8px] object-contain transition-transform duration-75"
-                  style={{
-                    transform: `translate(${stagePanX}%, ${stagePanY}%) scale(${stageZoom})`,
-                    transformOrigin: 'center center',
-                    ...(showCheckerboard ? STAGE_CHECKERBOARD : {}),
-                  }}
-                />
-              </div>
-
-              <div className="flex flex-col items-center justify-between rounded-btn border border-brand-border bg-white px-1.5 py-2 shadow-sm">
-                <span className="text-[9px] font-bold uppercase text-brand-muted">Y</span>
-                <input
-                  type="range"
-                  aria-label="Pan Y"
-                  min={-100}
-                  max={100}
-                  value={stagePanY}
-                  onChange={(e) => setStagePanY(Number(e.target.value))}
-                  className="my-2 h-40 w-4 cursor-pointer accent-brand-petrol"
-                  style={{ writingMode: 'vertical-lr' }}
-                />
-                <span className="font-mono text-[9px] text-brand-subtle">{stagePanY}</span>
-              </div>
-            </div>
-
-            <div className="mt-2 flex w-full max-w-md items-center gap-2 rounded-btn border border-brand-border bg-white px-3 py-1.5 shadow-sm">
-              <span className="text-[10px] font-bold uppercase text-brand-muted">X</span>
-              <input
-                type="range"
-                aria-label="Pan X"
-                min={-100}
-                max={100}
-                value={stagePanX}
-                onChange={(e) => setStagePanX(Number(e.target.value))}
-                className="w-full cursor-pointer accent-brand-petrol"
-              />
-              <span className="min-w-[28px] text-right font-mono text-[10px] text-brand-subtle">
-                {stagePanX}
-              </span>
-            </div>
+            <ZoomableImageViewer
+              src={stageImageSrc}
+              alt={selectedNode.prompt}
+              checkerboard={showCheckerboard}
+            />
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-brand-ink">
               <span className="rounded-full border border-brand-border bg-white px-3 py-1 font-semibold">
@@ -197,16 +162,18 @@ export function StudioHeroStage({
                   : ''}
               </span>
 
-              {selectedNode.operation === 'remove_bg' && selectedNode.mask_url ? (
-                <button
-                  type="button"
-                  onClick={() => setShowMaskOnStage((prev) => !prev)}
-                  className="inline-flex items-center gap-1 rounded-full border border-brand-petrol bg-brand-mintSoft px-3 py-1 font-bold text-brand-petrol hover:bg-brand-mint"
-                >
-                  <RemoveBgIcon size={13} />
-                  <span>{showMaskOnStage ? 'Show Cutout' : 'Show Alpha Mask'}</span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={() => setShowMaskOnStage((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-bold transition ${
+                  showMaskOnStage
+                    ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+                    : 'border-brand-petrol/40 bg-brand-mintSoft text-brand-petrol hover:bg-brand-mint'
+                }`}
+              >
+                <RemoveBgIcon size={13} />
+                <span>{showMaskOnStage ? 'Show Image' : 'Show Alpha Channel'}</span>
+              </button>
 
               <a
                 href={toolPreviewUrl ?? selectedNode.image_url}

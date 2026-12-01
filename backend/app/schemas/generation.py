@@ -63,6 +63,7 @@ class DraftNodeCreateRequest(BaseModel):
 
 class DraftNodeUpdateRequest(BaseModel):
     label: Optional[str] = Field(default=None, max_length=120)
+    is_favorite: Optional[bool] = None
     model_id: Optional[str] = None
     operation: Optional[NodeOperation] = None
     prompt: Optional[str] = None
@@ -81,6 +82,7 @@ class GenerationNode(BaseModel):
     parent_node_id: Optional[str] = None
     step_index: int
     label: str
+    is_favorite: bool = False
     operation: NodeOperation
     status: Literal["draft", "running", "completed", "error"]
     model_id: str

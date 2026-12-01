@@ -31,8 +31,6 @@ from app.schemas.generation import (
     UpscaleRequest,
 )
 from app.schemas.models import ModelDescriptor
-from app.services.copilot.base import CopilotBriefRequest, CopilotServiceProtocol, PromptSuggestion
-from app.services.copilot.disabled import get_copilot_service
 from app.services.cost_tracker import BudgetSummary, cost_tracker
 from app.services.storage import ACTIVE_RUNNING_NODES, session_storage, utc_now_iso
 
@@ -294,6 +292,8 @@ async def update_node(
             if cleaned_label
             else f"Step {node.step_index} • {_operation_title(node.operation)}"
         )
+    if req.is_favorite is not None:
+        node.is_favorite = req.is_favorite
     if req.prompt is not None:
         node.prompt = req.prompt
         if node.operation == "text":
@@ -558,15 +558,6 @@ async def generate_image(
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)
-
-
-@router.post("/copilot/enhance", response_model=list[PromptSuggestion])
-async def enhance_creative_brief(
-    req: CopilotBriefRequest,
-    copilot: CopilotServiceProtocol = Depends(get_copilot_service),
-) -> list[PromptSuggestion]:
-    return await copilot.enhance_brief(req)
-
 
 
 @router.post("/sessions/{session_id}/edges", response_model=SessionGraph)

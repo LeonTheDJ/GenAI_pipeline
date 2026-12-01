@@ -43,6 +43,7 @@ export type UpdatableNodePatch = Partial<
   Pick<
     GenerationNode,
     | 'label'
+    | 'is_favorite'
     | 'prompt'
     | 'model_id'
     | 'operation'
@@ -64,12 +65,14 @@ export interface WorkspaceSlice {
 
   viewMode: ViewMode;
   activeStudioTool: StudioToolPanel;
+  studioToolForceNew: boolean;
   keyStatus: KeyStatusResponse | null;
   budget: BudgetSummary | null;
   customApiKey: string;
   isApiKeyModalOpen: boolean;
   isCompareModalOpen: boolean;
   compareNodeIds: string[];
+  previewModalImage: { src: string; title?: string } | null;
 
   initialize: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
@@ -77,10 +80,11 @@ export interface WorkspaceSlice {
   refreshBudget: () => Promise<void>;
   saveCustomApiKey: (key: string) => Promise<void>;
   setViewMode: (mode: ViewMode) => void;
-  setActiveStudioTool: (tool: StudioToolPanel) => void;
+  setActiveStudioTool: (tool: StudioToolPanel, forceNew?: boolean) => void;
   setApiKeyModalOpen: (open: boolean) => void;
   setCompareModalOpen: (open: boolean) => void;
   toggleCompareNode: (nodeId: string) => void;
+  setPreviewModalImage: (preview: { src: string; title?: string } | null) => void;
   clearError: () => void;
 }
 

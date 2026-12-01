@@ -1,7 +1,10 @@
 import {
+  BASE_QUALITY_MODELS,
   REFINE_QUALITY_MODELS,
+  resolveBaseQualitySelection,
   resolveQualitySelection,
   type AdvancedParametersInput,
+  type BaseQuality,
   type ModelDescriptor,
   type RefineQuality,
 } from '../../types/studio';
@@ -29,11 +32,11 @@ export function RefineQualityDropdown({
   const qualitySelection = resolveQualitySelection(modelId);
 
   function handleQualityChange(rawValue: string): void {
-    if (rawValue !== 'medium' && rawValue !== 'high') return;
+    if (rawValue !== 'low' && rawValue !== 'medium' && rawValue !== 'high') return;
     const quality = rawValue as RefineQuality;
     onSelect({
       modelId: REFINE_QUALITY_MODELS[quality],
-      parameters: quality === 'medium' ? { strength: 0.75 } : {},
+      parameters: quality === 'high' ? {} : { strength: 0.75 },
     });
   }
 
@@ -47,7 +50,8 @@ export function RefineQualityDropdown({
           onChange={(e) => handleQualityChange(e.target.value)}
           className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
         >
-          <option value="medium">Medium (SDXL Lightning)</option>
+          <option value="low">Low (SDXL Lightning)</option>
+          <option value="medium">Medium (FLUX.1 Dev)</option>
           <option value="high">High (Kontext Pro)</option>
           {qualitySelection === 'custom' && activeModel ? (
             <option value="custom" disabled>
@@ -70,8 +74,60 @@ export function RefineQualityDropdown({
         onChange={(e) => handleQualityChange(e.target.value)}
         className="mt-1.5 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
       >
-        <option value="medium">Medium — SDXL Lightning Img2Img (~0.0015€)</option>
+        <option value="low">Low — SDXL Lightning Img2Img (~0.0015€)</option>
+        <option value="medium">Medium — FLUX.1 Dev Img2Img (~0.03€)</option>
         <option value="high">High — FLUX.1 Kontext [Pro] (~0.04€)</option>
+        {qualitySelection === 'custom' && activeModel ? (
+          <option value="custom" disabled>
+            Custom — {activeModel.name} ({activeModel.cost_label})
+          </option>
+        ) : null}
+      </select>
+      {activeModel ? (
+        <div className="mt-1.5 flex items-center justify-between rounded bg-brand-mintSoft/70 px-2.5 py-1.5 text-[11px] font-semibold text-brand-petrol">
+          <span>{activeModel.name}</span>
+          <span>{activeModel.cost_label}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export interface BaseQualityDropdownProps {
+  id?: string;
+  modelId: string;
+  activeModel?: ModelDescriptor;
+  onSelect: (modelId: string) => void;
+}
+
+export function BaseQualityDropdown({
+  id,
+  modelId,
+  activeModel,
+  onSelect,
+}: BaseQualityDropdownProps) {
+  const qualitySelection = resolveBaseQualitySelection(modelId);
+
+  function handleQualityChange(rawValue: string): void {
+    if (rawValue !== 'low' && rawValue !== 'medium' && rawValue !== 'high') return;
+    const quality = rawValue as BaseQuality;
+    onSelect(BASE_QUALITY_MODELS[quality]);
+  }
+
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-bold text-brand-ink">
+        Quality
+      </label>
+      <select
+        id={id}
+        value={qualitySelection}
+        onChange={(e) => handleQualityChange(e.target.value)}
+        className="mt-1.5 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+      >
+        <option value="low">Low — NVIDIA Sana (~0.001€)</option>
+        <option value="medium">Medium — FLUX.1 Schnell (~0.003€)</option>
+        <option value="high">High — Google Imagen 4 (~0.04€)</option>
         {qualitySelection === 'custom' && activeModel ? (
           <option value="custom" disabled>
             Custom — {activeModel.name} ({activeModel.cost_label})

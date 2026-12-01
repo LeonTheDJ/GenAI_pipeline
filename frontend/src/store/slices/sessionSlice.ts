@@ -48,6 +48,7 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
     set({
       activeSession: { ...session, selected_node_id: nodeId },
       activeStudioTool: nextStudioTool,
+      studioToolForceNew: false,
     });
     if (nodeId) {
       void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => {});
