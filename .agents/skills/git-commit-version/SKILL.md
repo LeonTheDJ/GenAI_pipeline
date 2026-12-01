@@ -44,7 +44,7 @@ The safety check consists of:
 To run these checks programmatically before committing, use the helper script [safe_commit.py](scripts/safe_commit.py) in the `scripts/` directory:
 
 ```bash
-python skills/git-commit-version/scripts/safe_commit.py "commit message" [--breaking]
+python .agents/skills/git-commit-version/scripts/safe_commit.py "commit message" [--breaking]
 ```
 
 - If `--breaking` is passed, the script ensures the commit message starts with `!`.
