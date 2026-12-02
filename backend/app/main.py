@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from app.api.routes import router as api_router
 from app.core.config import ROOT_DIR, get_settings
+from app.services.storage import seed_example_data
 
 
 def _resolve_frontend_dist() -> Path:
@@ -22,6 +23,7 @@ def _resolve_frontend_dist() -> Path:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    seed_example_data()
     app = FastAPI(
         title="GenAI Creative Studio API",
         description="Multi-model fal.ai image generation and iterative session DAG backend.",

@@ -10,6 +10,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(ROOT_DIR / "frontend" / "dist"), "frontend/dist"),
+        (str(ROOT_DIR / "backend" / "seed_data"), "backend/seed_data"),
     ],
     hiddenimports=[
         "uvicorn.logging",

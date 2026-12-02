@@ -1,12 +1,14 @@
 import base64
 import json
 import mimetypes
+import shutil
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 import httpx
-from app.core.config import get_settings
+from app.core.config import BACKEND_DIR, get_settings
 from app.schemas.generation import (
     GenerationNode,
     LineageEdge,
@@ -30,6 +32,36 @@ ACTIVE_RUNNING_NODES: set[str] = set()
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def resolve_seed_dir() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass) / "backend" / "seed_data"
+    return BACKEND_DIR / "seed_data"
+
+
+def seed_example_data() -> None:
+    """Copy bundled seed sessions and assets into the active data directory if missing."""
+    seed_dir = resolve_seed_dir()
+    if not seed_dir.is_dir():
+        return
+
+    settings = get_settings()
+    seed_sessions = seed_dir / "sessions"
+    if seed_sessions.is_dir():
+        for src in seed_sessions.glob("*.json"):
+            dest = settings.sessions_dir / src.name
+            if not dest.exists():
+                shutil.copy2(src, dest)
+
+    seed_assets = seed_dir / "assets"
+    if seed_assets.is_dir():
+        for src in seed_assets.iterdir():
+            if src.is_file():
+                dest = settings.assets_dir / src.name
+                if not dest.exists():
+                    shutil.copy2(src, dest)
 
 
 class SessionStorageService:
