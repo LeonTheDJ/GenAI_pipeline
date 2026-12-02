@@ -1,5 +1,4 @@
 import { ImagePlus, Sparkles } from 'lucide-react';
-import { useStudioStore } from '../../store/useStudioStore';
 
 const STARTER_BRIEFS: readonly string[] = [
   'Fresh organic strawberries splashing into creamy yogurt, bright morning kitchen light, commercial food photography',
@@ -8,11 +7,14 @@ const STARTER_BRIEFS: readonly string[] = [
 ];
 
 export interface StudioEmptyStateProps {
+  onSelectStarterPrompt: (prompt: string) => void;
   onTriggerUpload: () => void;
 }
 
-export function StudioEmptyState({ onTriggerUpload }: StudioEmptyStateProps) {
-  const updateComposer = useStudioStore((s) => s.updateComposer);
+export function StudioEmptyState({
+  onSelectStarterPrompt,
+  onTriggerUpload,
+}: StudioEmptyStateProps) {
 
   return (
     <div className="m-auto max-w-xl rounded-card border border-brand-border bg-white p-8 shadow-sm">
@@ -34,7 +36,7 @@ export function StudioEmptyState({ onTriggerUpload }: StudioEmptyStateProps) {
           <button
             key={sample}
             type="button"
-            onClick={() => updateComposer({ prompt: sample })}
+            onClick={() => onSelectStarterPrompt(sample)}
             className="block w-full rounded-btn border border-brand-border bg-brand-canvas/60 p-3 text-left text-xs text-brand-ink transition hover:border-brand-petrol hover:bg-brand-mintSoft"
           >
             “{sample}”

@@ -100,6 +100,17 @@ export function StudioComposerSidebar({
       (!canOpenToolDrawer || (selectedNode.operation === activeStudioTool && !studioToolForceNew)),
   );
 
+  const isUploadedSelected = Boolean(
+    isEditingSelectedStep && selectedNode?.operation === 'upload',
+  );
+  const isIdleEmptyState = Boolean(
+    !canOpenToolDrawer && !isPromptNewMode && !isRefineMode && !selectedNode,
+  );
+  const uploadedRealName =
+    selectedNode?.operation === 'upload'
+      ? selectedNode.prompt.replace(/^Uploaded reference image:\s*/i, '').trim()
+      : '';
+
   const headerTitle = getSidebarHeaderTitle(
     canOpenToolDrawer,
     activeStudioTool,
@@ -119,10 +130,21 @@ export function StudioComposerSidebar({
         {isEditingSelectedStep && selectedNode ? (
           <div className="min-w-0 flex-1">
             <EditableNodeTitle node={selectedNode} />
-            <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-brand-muted">
-              Edit Step #{selectedNode.step_index}
-            </div>
+            {selectedNode.operation === 'upload' ? (
+              <div
+                title={uploadedRealName || `Step #${selectedNode.step_index}`}
+                className="truncate px-1 text-[10px] font-semibold text-brand-muted"
+              >
+                {uploadedRealName || `Step #${selectedNode.step_index}`}
+              </div>
+            ) : (
+              <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-brand-muted">
+                Edit Step #{selectedNode.step_index}
+              </div>
+            )}
           </div>
+        ) : isIdleEmptyState ? (
+          <span />
         ) : (
           <span className="text-xs font-bold uppercase tracking-wide text-brand-muted">
             {headerTitle}
@@ -145,6 +167,8 @@ export function StudioComposerSidebar({
           onPreviewChange={onPreviewChange}
           onTriggerUpload={onTriggerUpload}
         />
+      ) : isUploadedSelected || isIdleEmptyState ? (
+        <div className="flex-1" />
       ) : (
         <>
           <div className="flex-1 space-y-5 overflow-y-auto p-5">

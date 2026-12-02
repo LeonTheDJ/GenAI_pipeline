@@ -68,7 +68,13 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
               parameters: selectedNode.parameters ?? {},
             },
           }
-        : {}),
+        : {
+            composer: {
+              ...state.composer,
+              parentNodeId: null,
+              operation: 'generate',
+            },
+          }),
     }));
     if (nodeId) {
       void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => { });

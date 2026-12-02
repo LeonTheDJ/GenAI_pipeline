@@ -15,6 +15,7 @@ export function StudioView() {
   const setActiveStudioTool = useStudioStore((s) => s.setActiveStudioTool);
   const prepareIterationFromNode = useStudioStore((s) => s.prepareIterationFromNode);
   const clearParentIteration = useStudioStore((s) => s.clearParentIteration);
+  const updateComposer = useStudioStore((s) => s.updateComposer);
   const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
 
   const [toolPreviewUrl, setToolPreviewUrl] = useState<string | null>(null);
@@ -37,6 +38,10 @@ export function StudioView() {
     setToolPreviewUrl(null);
   }, [selectedNode?.id, activeStudioTool, uiRefreshNonce]);
 
+  useEffect(() => {
+    setIsPromptNewMode(false);
+  }, [activeSession?.id]);
+
   function triggerFileUpload(): void {
     fileInputRef.current?.click();
   }
@@ -51,6 +56,11 @@ export function StudioView() {
     setActiveStudioTool('none');
     setToolPreviewUrl(null);
     clearParentIteration();
+  }
+
+  function handleSelectStarterPrompt(prompt: string): void {
+    handleStartPromptNew();
+    updateComposer({ prompt });
   }
 
   return (
@@ -94,7 +104,10 @@ export function StudioView() {
             />
           </>
         ) : (
-          <StudioEmptyState onTriggerUpload={triggerFileUpload} />
+          <StudioEmptyState
+            onSelectStarterPrompt={handleSelectStarterPrompt}
+            onTriggerUpload={triggerFileUpload}
+          />
         )}
       </main>
 

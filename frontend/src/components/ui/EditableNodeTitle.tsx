@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { GenerationNode } from '../../types/studio';
 
@@ -8,13 +9,30 @@ interface EditableNodeTitleProps {
 export function EditableNodeTitle({ node }: EditableNodeTitleProps) {
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [localLabel, setLocalLabel] = useState<string>(node.label);
+
+  useEffect(() => {
+    setLocalLabel(node.label);
+  }, [node.id]);
+
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setLocalLabel(node.label);
+    }
+  }, [node.label]);
 
   return (
     <input
+      ref={inputRef}
       type="text"
-      value={node.label}
+      value={localLabel}
       aria-label="Node name"
-      onChange={(e) => updateLocalNodeData(node.id, { label: e.target.value })}
+      onChange={(e) => {
+        const next = e.target.value;
+        setLocalLabel(next);
+        updateLocalNodeData(node.id, { label: next });
+      }}
       onBlur={() => void persistNodePatch(node.id)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
