@@ -3,6 +3,7 @@ import { AlertCircle, Loader2, X } from 'lucide-react';
 import { NodeCanvasView } from './components/canvas/NodeCanvasView';
 import { ApiKeyModal } from './components/layout/ApiKeyModal';
 import { CompareModal } from './components/layout/CompareModal';
+import { DeleteStepModal } from './components/layout/DeleteStepModal';
 import { HeaderBar } from './components/layout/HeaderBar';
 import { ImageLightboxModal } from './components/layout/ImageLightboxModal';
 import { StudioView } from './components/studio/StudioView';
@@ -95,6 +96,7 @@ export function App() {
 
       <ApiKeyModal />
       <CompareModal />
+      <DeleteStepModal />
       <ImageLightboxModal />
     </div>
   );

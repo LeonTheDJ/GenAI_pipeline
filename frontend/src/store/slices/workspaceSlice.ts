@@ -24,6 +24,7 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
   isCompareModalOpen: false,
   compareNodeIds: [],
   previewModalImage: null,
+  pendingDeleteNodeId: null,
 
   initialize: async () => {
     if (get().loadingInit) return;
@@ -165,6 +166,7 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
   setApiKeyModalOpen: (open) => set({ isApiKeyModalOpen: open }),
   setCompareModalOpen: (open) => set({ isCompareModalOpen: open }),
   setPreviewModalImage: (preview) => set({ previewModalImage: preview }),
+  setPendingDeleteNodeId: (nodeId) => set({ pendingDeleteNodeId: nodeId }),
 
   toggleCompareNode: (nodeId) =>
     set((state) => {

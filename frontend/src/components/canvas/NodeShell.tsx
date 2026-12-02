@@ -119,7 +119,7 @@ function NodeShellHeader({
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
-  const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
+  const setPendingDeleteNodeId = useStudioStore((s) => s.setPendingDeleteNodeId);
 
   const isCompared = compareNodeIds.includes(record.id);
   const isFavorite = Boolean(record.is_favorite);
@@ -175,7 +175,7 @@ function NodeShellHeader({
 
         <button
           type="button"
-          onClick={() => void deleteCanvasNode(record.id)}
+          onClick={() => setPendingDeleteNodeId(record.id)}
           aria-label="Delete node"
           title="Remove node from canvas"
           className="nodrag rounded p-1 text-brand-muted hover:bg-white hover:text-red-600"

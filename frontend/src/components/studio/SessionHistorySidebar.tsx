@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Loader2, Star, Upload } from 'lucide-react';
+import { Check, Loader2, Star, Trash2, Upload } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 
@@ -37,6 +37,7 @@ export function SessionHistorySidebar({
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const compareNodeIds = useStudioStore((s) => s.compareNodeIds);
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
+  const setPendingDeleteNodeId = useStudioStore((s) => s.setPendingDeleteNodeId);
   const [filterTab, setFilterTab] = useState<'all' | 'favorites'>('all');
 
   const studioNodes = [...nodes]
@@ -183,6 +184,18 @@ export function SessionHistorySidebar({
                             <Check className="h-3 w-3" />
                           </button>
                         ) : null}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPendingDeleteNodeId(node.id);
+                          }}
+                          aria-label="Delete step"
+                          title="Delete step"
+                          className="inline-flex h-5 w-5 items-center justify-center rounded text-brand-subtle transition hover:bg-brand-canvas hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
 

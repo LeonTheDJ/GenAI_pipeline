@@ -73,6 +73,7 @@ export interface WorkspaceSlice {
   isCompareModalOpen: boolean;
   compareNodeIds: string[];
   previewModalImage: { src: string; title?: string } | null;
+  pendingDeleteNodeId: string | null;
 
   initialize: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
@@ -85,6 +86,7 @@ export interface WorkspaceSlice {
   setCompareModalOpen: (open: boolean) => void;
   toggleCompareNode: (nodeId: string) => void;
   setPreviewModalImage: (preview: { src: string; title?: string } | null) => void;
+  setPendingDeleteNodeId: (nodeId: string | null) => void;
   clearError: () => void;
 }
 

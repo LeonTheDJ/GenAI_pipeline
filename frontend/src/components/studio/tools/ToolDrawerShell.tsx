@@ -62,9 +62,7 @@ function ToolDrawerCommitFooter({
   primaryLabel,
   isCommitting,
   disabled = false,
-  canSaveAsNew = false,
   onCommitPrimary,
-  onCommitAsNew,
 }: ToolDrawerCommitFooterProps) {
   return (
     <div className="space-y-1.5">
@@ -81,17 +79,6 @@ function ToolDrawerCommitFooter({
         )}
         <span>{primaryLabel}</span>
       </button>
-
-      {canSaveAsNew && onCommitAsNew ? (
-        <button
-          type="button"
-          disabled={isCommitting || disabled}
-          onClick={onCommitAsNew}
-          className="flex w-full items-center justify-center gap-1 rounded-btn border border-brand-border bg-brand-canvas py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft disabled:opacity-50"
-        >
-          <span>Save as New Downstream Step</span>
-        </button>
-      ) : null}
     </div>
   );
 }
