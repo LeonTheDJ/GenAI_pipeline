@@ -71,10 +71,10 @@ Different `fal.ai` endpoints expect different sizing schemas (`image_size` prese
 
 ## Agentic Coding / AI Usage
 
-Developed using **Antigravity** (AI IDE & coding agent) paired with custom workspace skills (`skills/fal-cost-monitor`, `skills/git-commit-version`, `skills/prompt-documentation-skill`, `skills/react-flow-canvas`, `skills/stride-threat-model`):
-- **AI-Assisted Work:** Wireframe mockup generation, FastAPI adapter boilerplate, Pydantic schemas, React/Tailwind/`@xyflow/react` component scaffolding, and mocked `pytest` unit tests.
-- **Human Decisions & Interventions:** Selecting the Dual-Mode Studio + Node Canvas progressive-disclosure concept for non-technical marketers, focusing the architecture strictly on image generation and zero-spend client post-processing tools to preserve the 30 EUR API budget, adding the ~0.001 EUR Budget Test model tier, refining visual design tokens (`#01605B` petrol, `#CBFCE9` mint, `#1D1D1B` rounded-square action buttons), and enforcing pre-commit secret/path/URL checks via `safe_commit.py`.
-- Detailed reflection: [genAiUsage.md](documentation/genAiUsage.md)
+Developed using **Antigravity** (AI IDE & coding agent) paired with custom workspace skills (`.agents/skills/fal-cost-monitor`, `.agents/skills/git-commit-version`, `.agents/skills/prompt-documentation-skill`, `.agents/skills/react-flow-canvas`):
+- **AI-Assisted Work:** Wireframe mockup generation, FastAPI adapter boilerplate, Pydantic schemas, React/Tailwind/`@xyflow/react` component scaffolding, client-side canvas tools, and mocked `pytest` unit tests.
+- **Human Decisions & Interventions:** Selecting the Dual-Mode Studio + Node Canvas progressive-disclosure concept for non-technical marketers, restricting the architecture to image generation and zero-spend client post-processing tools to preserve the 30 EUR API budget, adding the ~0.001 EUR Budget Test model tier, refining visual design tokens (`#01605B` petrol, `#CBFCE9` mint, `#1D1D1B` rounded-square action buttons), and enforcing pre-commit secret/path/URL checks via `safe_commit.py`.
+- **Verification:** Mocked backend unit tests (`pytest`) for model adapters, budget guardrails, and cost ledger persistence, combined with human review of UX flows and edge cases.
 
 ---
 
@@ -117,7 +117,8 @@ npm run dev
 ```
 Open **`http://localhost:5173`** in your browser (FastAPI Swagger docs at `http://localhost:8000/docs`).
 
-*(Note: You can enter or swap your `fal.ai` API key anytime inside the web UI via the top-right **API Key Configured / Settings** button, or set `FAL_KEY=...` in `backend/.env`.)*
+#### Swapping the `fal.ai` API Key
+You can set `FAL_KEY=...` in `backend/.env` as the default key, or enter/swap your `fal.ai` API key anytime at runtime inside the web UI via the top-right **API Key Configured / Settings** button (sent per request via `X-Fal-Key`).
 
 ---
 
