@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -13,6 +14,9 @@ def _resolve_frontend_dist() -> Path:
     override = os.environ.get("FRONTEND_DIST_DIR")
     if override:
         return Path(override)
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass) / "frontend" / "dist"
     return ROOT_DIR / "frontend" / "dist"
 
 

@@ -1,3 +1,5 @@
+import os
+import sys
 from pathlib import Path
 from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -5,6 +7,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent
+
+
+def _default_user_data_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "GenAIStudio" / "data"
+
+
+def _resolve_data_dir() -> Path:
+    override = os.environ.get("GENAI_DATA_DIR")
+    if override:
+        return Path(override)
+    if getattr(sys, "frozen", False):
+        return _default_user_data_dir()
+    return BACKEND_DIR / "data"
 
 
 class Settings(BaseSettings):
@@ -19,14 +40,18 @@ class Settings(BaseSettings):
     ]
 
     model_config = SettingsConfigDict(
-        env_file=(str(ROOT_DIR / ".env"), str(BACKEND_DIR / ".env")),
+        env_file=(
+            str(ROOT_DIR / ".env"),
+            str(BACKEND_DIR / ".env"),
+            str(_resolve_data_dir() / ".env"),
+        ),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
     @property
     def data_dir(self) -> Path:
-        path = BACKEND_DIR / "data"
+        path = _resolve_data_dir()
         path.mkdir(parents=True, exist_ok=True)
         return path
 

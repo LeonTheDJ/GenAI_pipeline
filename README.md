@@ -77,9 +77,27 @@ Developed using **Antigravity** (AI IDE & coding agent) paired with custom works
 
 ## Setup & Execution
 
-### Option 1: Docker (Recommended — Linux, macOS, Windows)
+### Option 1: Windows One-Click Launcher (`start.bat` — Recommended on Windows)
 
-Requires only **Docker** (no Python or Node.js installation needed) and a **`fal.ai` API Key** (which can also be entered directly in the web UI after startup).
+No manual Python or Node.js installation required:
+```powershell
+git clone <repo-url>
+cd GenAI_pipeline
+.\start.bat
+```
+*(Or simply double-click `start.bat` in Windows Explorer.)*
+
+`start.bat` automatically:
+1. Creates `backend/.env` from `backend/.env.example` if missing.
+2. Installs `uv` via `winget` (if needed), creates a Python 3.11 `.venv`, and installs `backend/requirements.txt`.
+3. Installs Node.js LTS via `winget` (if needed) and builds `frontend/dist`.
+4. Starts the app at **`http://localhost:8000`** and opens your browser. Enter your `fal.ai` API key in the web UI Settings modal (or edit `backend/.env`).
+
+---
+
+### Option 2: Docker (Linux, macOS, Windows)
+
+Requires **Docker** and a **`fal.ai` API Key** (which can also be entered directly in the web UI after startup).
 
 #### A. Run the pre-built image from GitHub Container Registry (`ghcr.io`)
 ```bash

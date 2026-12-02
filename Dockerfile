@@ -12,13 +12,7 @@ RUN npm run build
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    U2NET_HOME=/app/backend/data/.u2net
-
-# libgomp1 is required by onnxruntime (used by rembg[cpu])
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
@@ -28,7 +22,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ ./backend/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
-RUN mkdir -p /app/backend/data/sessions /app/backend/data/assets /app/backend/data/.u2net
+RUN mkdir -p /app/backend/data/sessions /app/backend/data/assets
 
 EXPOSE 8000
 
