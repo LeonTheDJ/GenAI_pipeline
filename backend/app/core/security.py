@@ -12,6 +12,7 @@ class KeyStatusResponse(BaseModel):
     source: Literal["ui_override", "env", "missing"]
     masked_preview: Optional[str] = None
     video_endpoints_blocked: bool = True
+    copilot_enabled: bool = False
 
 
 def _is_usable_key(raw: Optional[str]) -> bool:

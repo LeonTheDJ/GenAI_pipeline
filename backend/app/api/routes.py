@@ -84,6 +84,14 @@ async def get_runtime_config(
     return inspect_key_status(x_fal_key)
 
 
+@router.post("/copilot/enhance")
+async def copilot_enhance_disabled() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Copilot prompt enhancement is disabled in v1.",
+    )
+
+
 @router.get("/budget", response_model=BudgetSummary)
 async def get_budget_summary() -> BudgetSummary:
     return cost_tracker.get_summary()
@@ -430,12 +438,12 @@ async def generate_image(
             ),
             None,
         )
-        if wired_image_edge and not effective_parent_id:
+        if wired_image_edge:
             effective_parent_id = wired_image_edge.source
         elif not wired_image_edge and existing_node.parent_node_id is None and not req.source_image_url:
             effective_parent_id = None
 
-        if wired_text_edge and not effective_prompt:
+        if wired_text_edge:
             text_node = node_by_id[wired_text_edge.source]
             if text_node.prompt.strip():
                 effective_prompt = text_node.prompt.strip()
