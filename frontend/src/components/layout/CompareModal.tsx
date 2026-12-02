@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowRight, Columns2, Download, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { triggerImageDownload } from '../../utils/downloadImage';
 
 export function CompareModal() {
   const isOpen = useStudioStore((s) => s.isCompareModalOpen);
@@ -155,6 +156,11 @@ export function CompareModal() {
                         <a
                           href={node.image_url}
                           download={`${node.id}.png`}
+                          onClick={(e) => {
+                            if (node.image_url) {
+                              void triggerImageDownload(e, node.image_url, `${node.id}.png`);
+                            }
+                          }}
                           className="inline-flex items-center gap-1 rounded-btn border border-brand-border px-2.5 py-1.5 font-semibold text-brand-ink hover:bg-brand-canvas"
                         >
                           <Download className="h-3.5 w-3.5" />

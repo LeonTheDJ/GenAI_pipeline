@@ -4,6 +4,7 @@ import { ArrowRight, Check, Download, GitBranchPlus, Loader2, Maximize2, Star, T
 import type { PortSpec } from '../../nodes/baseNode';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
+import { triggerImageDownload } from '../../utils/downloadImage';
 import { EditableNodeTitle } from '../ui/EditableNodeTitle';
 
 type CardSize = 'compact' | 'wide';
@@ -261,7 +262,10 @@ function NodeShellImagePreview({
           <a
             href={imageSrc}
             download={`${record.id}.png`}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void triggerImageDownload(e, imageSrc, `${record.id}.png`);
+            }}
             aria-label="Download image"
             title="Download image"
             className="nodrag inline-flex h-6 w-6 items-center justify-center rounded border border-white/25 bg-white/15 text-white transition hover:bg-white hover:text-brand-petrol"

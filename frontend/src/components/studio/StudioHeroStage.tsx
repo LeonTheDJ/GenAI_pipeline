@@ -3,6 +3,7 @@ import { Code2, Columns2, Download, Loader2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 import { RemoveBgIcon } from '../icons/StudioIcons';
+import { triggerImageDownload } from '../../utils/downloadImage';
 import { ZoomableImageViewer } from '../shared/ZoomableImageViewer';
 
 function extractAlphaMaskDataUrl(srcUrl: string): Promise<string> {
@@ -187,6 +188,12 @@ export function StudioHeroStage({
               <a
                 href={toolPreviewUrl ?? selectedNode.image_url}
                 download={`${selectedNode.id}.png`}
+                onClick={(e) => {
+                  const targetUrl = toolPreviewUrl ?? selectedNode.image_url;
+                  if (targetUrl) {
+                    void triggerImageDownload(e, targetUrl, `${selectedNode.id}.png`);
+                  }
+                }}
                 className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-white px-3 py-1 font-semibold hover:bg-brand-mintSoft"
               >
                 <Download className="h-3.5 w-3.5 text-brand-petrol" />
