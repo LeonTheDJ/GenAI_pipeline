@@ -14,7 +14,7 @@ def main() -> None:
     backend_dir = repo_root / "backend"
     sys.path.insert(0, str(backend_dir))
 
-    from app.services.cost_tracker import cost_tracker
+    from app.services.cost_tracker import cost_tracker # type: ignore[import-not-found]
 
     summary = cost_tracker.get_summary(budget_cap_eur=args.budget)
 
