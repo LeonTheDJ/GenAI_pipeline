@@ -43,7 +43,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
     const models = get().models;
     const baseAspectRatio = inferClosestAspectRatio(parentNode);
     const defaultModel =
-      models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'fast-lightning-img2img';
+      models.find((m) => m.id === 'flux-2-turbo-edit')?.id ?? 'flux-2-turbo-edit';
 
     set({
       viewMode: 'studio',
@@ -55,7 +55,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
         operation: 'edit',
         aspectRatio: baseAspectRatio,
         parentNodeId: parentNode.id,
-        parameters: { strength: 0.75 },
+        parameters: {},
       },
     });
   },

@@ -31,7 +31,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
 
     const modelId =
       operation === 'edit'
-        ? models.find((m) => m.id === 'fast-lightning-img2img')?.id ?? 'fast-lightning-img2img'
+        ? models.find((m) => m.id === 'flux-2-turbo-edit')?.id ?? 'flux-2-turbo-edit'
         : models.find((m) => m.id === 'flux-schnell')?.id ?? 'sana';
 
     try {
@@ -43,8 +43,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         operation,
         prompt: isTextParent ? parent.prompt : '',
         aspect_ratio: ((parent?.aspect_ratio as AspectRatio) || '4:5') as AspectRatio,
-        parameters:
-          operation === 'edit' && modelId === 'fast-lightning-img2img' ? { strength: 0.75 } : {},
+        parameters: {},
       });
       get().recordHistorySnapshot();
       set({ activeSession: res.session, errorBanner: null });

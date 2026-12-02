@@ -2,6 +2,7 @@ import { getStoredCustomKey, setStoredCustomKey, studioApi } from '../../api/cli
 import { getNodeDefinition } from '../../nodes/registry';
 import type { StudioToolPanel } from '../../types/studio';
 import { clearImageCache } from '../../utils/imageProcessing';
+import { reapplyAllNonAiNodes } from '../helpers/downstreamRebake';
 import type { StudioSliceCreator, WorkspaceSlice } from '../types';
 
 export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, get) => ({
@@ -106,8 +107,6 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
       }
 
       set((state) => ({
-        isRefreshingUi: false,
-        uiRefreshNonce: state.uiRefreshNonce + 1,
         keyStatus,
         models,
         sessions,
@@ -115,6 +114,29 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
         activeSession: freshSession,
         activeStudioTool: nextStudioTool,
         studioToolForceNew: false,
+      }));
+
+      if (freshSession) {
+        await reapplyAllNonAiNodes(set, get);
+        if (preservedSelectedId) {
+          set((state) => {
+            if (
+              state.activeSession &&
+              state.activeSession.selected_node_id !== preservedSelectedId &&
+              state.activeSession.nodes.some((n) => n.id === preservedSelectedId)
+            ) {
+              return {
+                activeSession: { ...state.activeSession, selected_node_id: preservedSelectedId },
+              };
+            }
+            return {};
+          });
+        }
+      }
+
+      set((state) => ({
+        isRefreshingUi: false,
+        uiRefreshNonce: state.uiRefreshNonce + 1,
       }));
     } catch (err) {
       set({

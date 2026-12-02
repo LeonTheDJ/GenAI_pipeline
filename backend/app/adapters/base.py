@@ -62,7 +62,7 @@ class BaseImageModelAdapter(ABC):
         if not self.descriptor.requires_source_image and resolved_source_image:
             raise ValueError(
                 f"{self.descriptor.name} is text-to-image only and does not support a wired image input. "
-                "Select an Img2Img model (SDXL Lightning Img2Img, FLUX.1 Dev Img2Img, or FLUX.1 Kontext [Pro]) "
+                "Select an Img2Img model (FLUX.2 [turbo] Edit, FLUX.2 [pro] Edit, or Nano Banana Pro Edit) "
                 "or disconnect the image wire."
             )
 

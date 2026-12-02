@@ -33,28 +33,28 @@ export type RefineQuality = 'low' | 'medium' | 'high';
 export type BaseQuality = 'low' | 'medium' | 'high';
 
 export const REFINE_QUALITY_MODELS: Record<RefineQuality, string> = {
-  low: 'fast-lightning-img2img',
-  medium: 'flux-dev-img2img',
-  high: 'flux-kontext',
+  low: 'flux-2-turbo-edit',
+  medium: 'flux-2-pro-edit',
+  high: 'nano-banana-pro-edit',
 };
 
 export const BASE_QUALITY_MODELS: Record<BaseQuality, string> = {
   low: 'sana',
   medium: 'flux-schnell',
-  high: 'imagen-4',
+  high: 'nano-banana-pro',
 };
 
 export function resolveQualitySelection(modelId: string): RefineQuality | 'custom' {
-  if (modelId === 'fast-lightning-img2img') return 'low';
-  if (modelId === 'flux-dev-img2img') return 'medium';
-  if (modelId === 'flux-kontext') return 'high';
+  if (modelId === 'flux-2-turbo-edit') return 'low';
+  if (modelId === 'flux-2-pro-edit') return 'medium';
+  if (modelId === 'nano-banana-pro-edit') return 'high';
   return 'custom';
 }
 
 export function resolveBaseQualitySelection(modelId: string): BaseQuality | 'custom' {
   if (modelId === 'sana') return 'low';
   if (modelId === 'flux-schnell') return 'medium';
-  if (modelId === 'imagen-4') return 'high';
+  if (modelId === 'nano-banana-pro') return 'high';
   return 'custom';
 }
 

@@ -1,10 +1,11 @@
 from app.adapters.base import BaseImageModelAdapter
-from app.adapters.fast_lightning_img2img import FastLightningImg2ImgAdapter
 from app.adapters.fast_lightning_sdxl import FastLightningSdxlAdapter
-from app.adapters.flux_img2img import FluxDevImg2ImgAdapter
-from app.adapters.flux_kontext import FluxKontextAdapter
+from app.adapters.flux2_pro_edit import Flux2ProEditAdapter
+from app.adapters.flux2_turbo_edit import Flux2TurboEditAdapter
 from app.adapters.flux_schnell import FluxSchnellAdapter
 from app.adapters.imagen4 import Imagen4Adapter
+from app.adapters.nano_banana_pro import NanoBananaProAdapter
+from app.adapters.nano_banana_pro_edit import NanoBananaProEditAdapter
 from app.adapters.recraft_v3 import RecraftV3Adapter
 from app.adapters.sana import SanaAdapter
 from app.schemas.models import ModelDescriptor
@@ -31,12 +32,13 @@ class ModelRegistry:
         adapters: list[BaseImageModelAdapter] = [
             SanaAdapter(),
             FastLightningSdxlAdapter(),
-            FastLightningImg2ImgAdapter(),
             FluxSchnellAdapter(),
-            FluxKontextAdapter(),
-            FluxDevImg2ImgAdapter(),
+            Flux2TurboEditAdapter(),
+            Flux2ProEditAdapter(),
+            NanoBananaProEditAdapter(),
             RecraftV3Adapter(),
             Imagen4Adapter(),
+            NanoBananaProAdapter(),
         ]
         self._adapters: dict[str, BaseImageModelAdapter] = {}
         for adapter in adapters:

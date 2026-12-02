@@ -57,31 +57,10 @@ function buildChildrenMap(session: SessionGraph): Map<string, Set<string>> {
   return children;
 }
 
-/**
- * Collects all downstream non-AI client tool nodes reachable from `rootNodeId`
- * without traversing through AI nodes, sorted in topological execution order.
- */
-function collectTopologicalClientSubgraph(session: SessionGraph, rootNodeId: string): string[] {
-  const nodeMap = new Map(session.nodes.map((n) => [n.id, n]));
-  const childrenMap = buildChildrenMap(session);
-
-  const reachable = new Set<string>();
-  const queue: string[] = Array.from(childrenMap.get(rootNodeId) ?? []);
-
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-    if (reachable.has(currentId) || currentId === rootNodeId) continue;
-    const node = nodeMap.get(currentId);
-    if (!node || !isClientToolOperation(node.operation)) continue;
-
-    reachable.add(currentId);
-    for (const nextId of childrenMap.get(currentId) ?? []) {
-      if (!reachable.has(nextId)) {
-        queue.push(nextId);
-      }
-    }
-  }
-
+function sortClientSubgraph(
+  reachable: Set<string>,
+  childrenMap: Map<string, Set<string>>,
+): string[] {
   if (reachable.size === 0) return [];
 
   const inDegree = new Map<string, number>();
@@ -118,6 +97,46 @@ function collectTopologicalClientSubgraph(session: SessionGraph, rootNodeId: str
   }
 
   return ordered;
+}
+
+/**
+ * Collects all downstream non-AI client tool nodes reachable from `rootNodeId`
+ * without traversing through AI nodes, sorted in topological execution order.
+ */
+function collectTopologicalClientSubgraph(session: SessionGraph, rootNodeId: string): string[] {
+  const nodeMap = new Map(session.nodes.map((n) => [n.id, n]));
+  const childrenMap = buildChildrenMap(session);
+
+  const reachable = new Set<string>();
+  const queue: string[] = Array.from(childrenMap.get(rootNodeId) ?? []);
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    if (reachable.has(currentId) || currentId === rootNodeId) continue;
+    const node = nodeMap.get(currentId);
+    if (!node || !isClientToolOperation(node.operation)) continue;
+
+    reachable.add(currentId);
+    for (const nextId of childrenMap.get(currentId) ?? []) {
+      if (!reachable.has(nextId)) {
+        queue.push(nextId);
+      }
+    }
+  }
+
+  return sortClientSubgraph(reachable, childrenMap);
+}
+
+/**
+ * Collects all non-AI client tool nodes in the session, sorted in topological
+ * execution order so upstream non-AI effects are baked before downstream ones.
+ */
+function collectAllTopologicalClientNodes(session: SessionGraph): string[] {
+  const childrenMap = buildChildrenMap(session);
+  const reachable = new Set<string>(
+    session.nodes.filter((n) => isClientToolOperation(n.operation)).map((n) => n.id),
+  );
+  return sortClientSubgraph(reachable, childrenMap);
 }
 
 async function renderClientNodeOutput(
@@ -175,19 +194,11 @@ async function renderClientNodeOutput(
   }
 }
 
-/**
- * Re-applies and rebakes all downstream non-AI client tool nodes that depend on
- * `rootNodeId` (or its non-AI children), stopping before any AI generation/tool nodes.
- */
-export async function reapplyDownstreamNonAiNodes(
-  rootNodeId: string,
+async function rebakeClientNodes(
+  orderedIds: string[],
   set: (partial: Partial<StudioStore>) => void,
   get: () => StudioStore,
 ): Promise<void> {
-  const initialSession = get().activeSession;
-  if (!initialSession) return;
-
-  const orderedIds = collectTopologicalClientSubgraph(initialSession, rootNodeId);
   if (orderedIds.length === 0) return;
 
   for (const targetId of orderedIds) {
@@ -210,4 +221,35 @@ export async function reapplyDownstreamNonAiNodes(
       // Continue updating remaining independent branches if one node fails
     }
   }
+}
+
+/**
+ * Re-applies and rebakes all downstream non-AI client tool nodes that depend on
+ * `rootNodeId` (or its non-AI children), stopping before any AI generation/tool nodes.
+ */
+export async function reapplyDownstreamNonAiNodes(
+  rootNodeId: string,
+  set: (partial: Partial<StudioStore>) => void,
+  get: () => StudioStore,
+): Promise<void> {
+  const initialSession = get().activeSession;
+  if (!initialSession) return;
+
+  const orderedIds = collectTopologicalClientSubgraph(initialSession, rootNodeId);
+  await rebakeClientNodes(orderedIds, set, get);
+}
+
+/**
+ * Re-applies and rebakes all non-AI client tool nodes in the active session
+ * without re-running any AI generation or image edit nodes.
+ */
+export async function reapplyAllNonAiNodes(
+  set: (partial: Partial<StudioStore>) => void,
+  get: () => StudioStore,
+): Promise<void> {
+  const initialSession = get().activeSession;
+  if (!initialSession) return;
+
+  const orderedIds = collectAllTopologicalClientNodes(initialSession);
+  await rebakeClientNodes(orderedIds, set, get);
 }

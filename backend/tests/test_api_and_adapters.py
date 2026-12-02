@@ -32,24 +32,25 @@ def test_models_catalog_includes_budget_and_studio_tiers(test_client: TestClient
     resp = test_client.get("/api/models")
     assert resp.status_code == 200
     models = resp.json()
-    assert len(models) == 8
+    assert len(models) == 9
 
     ids = {m["id"] for m in models}
     assert {
         "sana",
         "fast-lightning-sdxl",
-        "fast-lightning-img2img",
         "flux-schnell",
-        "flux-kontext",
-        "flux-dev-img2img",
+        "flux-2-turbo-edit",
+        "flux-2-pro-edit",
+        "nano-banana-pro-edit",
         "recraft-v3",
         "imagen-4",
+        "nano-banana-pro",
     } == ids
 
     budget_models = [m for m in models if m["cost_tier"] == "budget"]
     studio_models = [m for m in models if m["cost_tier"] == "studio"]
     assert len(budget_models) == 4
-    assert len(studio_models) == 4
+    assert len(studio_models) == 5
 
 
 def test_video_endpoint_blocked_by_allowlist(test_client: TestClient):
@@ -160,11 +161,11 @@ def test_iterative_upload_to_img2img_and_draft_node_execution(
         f"/api/sessions/{session_id}/nodes",
         json={
             "parent_node_id": upload_node["id"],
-            "model_id": "fast-lightning-img2img",
+            "model_id": "flux-2-turbo-edit",
             "operation": "variation",
             "prompt": "Place product on dark slate marble with morning rim light",
             "aspect_ratio": "1:1",
-            "parameters": {"strength": 0.7, "num_inference_steps": 5},
+            "parameters": {"seed": 42},
         },
     )
     assert draft_resp.status_code == 201
@@ -179,11 +180,11 @@ def test_iterative_upload_to_img2img_and_draft_node_execution(
             "session_id": session_id,
             "node_id": draft_node["id"],
             "parent_node_id": upload_node["id"],
-            "model_id": "fast-lightning-img2img",
+            "model_id": "flux-2-turbo-edit",
             "operation": "variation",
             "prompt": "Place product on dark slate marble with morning rim light",
             "aspect_ratio": "1:1",
-            "parameters": {"strength": 0.7, "num_inference_steps": 5},
+            "parameters": {"seed": 42},
         },
     )
     assert gen_resp.status_code == 200
@@ -191,9 +192,8 @@ def test_iterative_upload_to_img2img_and_draft_node_execution(
     assert completed_node["id"] == draft_node["id"]
     assert completed_node["status"] == "completed"
     # Local /assets/ image was converted to inline base64 data URI for fal.ai cloud compatibility
-    assert captured_arguments[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
-    # Lightning steps=5 snapped cleanly to valid step count "4"
-    assert captured_arguments[-1]["arguments"]["num_inference_steps"] == "4"
+    assert captured_arguments[-1]["arguments"]["image_urls"][0].startswith("data:image/png;base64,")
+    assert captured_arguments[-1]["arguments"]["seed"] == 42
 
 
 def test_copilot_extension_seam_is_disabled_in_v1(test_client: TestClient):
@@ -386,7 +386,8 @@ def test_rewire_completed_edit_node_uses_new_input_image(
         arguments: dict[str, Any],
         **kwargs: Any,
     ) -> dict[str, Any]:
-        captured_images.append(arguments["image_url"])
+        image_input = arguments.get("image_url") or arguments["image_urls"][0]
+        captured_images.append(image_input)
         return {
             "images": [{"url": TINY_PNG_DATA_URI, "width": 1, "height": 1}],
             "seed": 111,
@@ -420,7 +421,7 @@ def test_rewire_completed_edit_node_uses_new_input_image(
         f"/api/sessions/{sid}/nodes",
         json={
             "parent_node_id": node_a_id,
-            "model_id": "flux-kontext",
+            "model_id": "flux-2-pro-edit",
             "operation": "edit",
             "prompt": "Add warm studio rim light",
             "aspect_ratio": "1:1",
@@ -434,7 +435,7 @@ def test_rewire_completed_edit_node_uses_new_input_image(
             "session_id": sid,
             "node_id": edit_draft["id"],
             "parent_node_id": node_a_id,
-            "model_id": "flux-kontext",
+            "model_id": "flux-2-pro-edit",
             "operation": "edit",
             "prompt": "Add warm studio rim light",
             "aspect_ratio": "1:1",
@@ -459,7 +460,7 @@ def test_rewire_completed_edit_node_uses_new_input_image(
             "session_id": sid,
             "node_id": edit_draft["id"],
             "parent_node_id": node_a_id,
-            "model_id": "flux-kontext",
+            "model_id": "flux-2-pro-edit",
             "operation": "edit",
             "prompt": "Add warm studio rim light",
             "aspect_ratio": "1:1",
@@ -631,7 +632,7 @@ def test_dual_image_and_text_wiring_and_text_only_model_validation(
     ).json()["node"]
     edit_node = test_client.post(
         f"/api/sessions/{sid}/nodes",
-        json={"operation": "edit", "model_id": "fast-lightning-img2img", "prompt": ""},
+        json={"operation": "edit", "model_id": "flux-2-turbo-edit", "prompt": ""},
     ).json()["node"]
 
     # Connect image + text simultaneously on Base Generation
@@ -714,7 +715,7 @@ def test_dual_image_and_text_wiring_and_text_only_model_validation(
     edit_after_patch = next(n for n in sess_after_txt_patch["nodes"] if n["id"] == edit_node["id"])
     assert edit_after_patch["prompt"] == "Restyle as a comic book illustration"
 
-    for model_id in ("fast-lightning-img2img", "flux-dev-img2img", "flux-kontext"):
+    for model_id in ("flux-2-turbo-edit", "flux-2-pro-edit", "nano-banana-pro-edit"):
         res = test_client.post(
             "/api/generate",
             json={
@@ -723,12 +724,15 @@ def test_dual_image_and_text_wiring_and_text_only_model_validation(
                 "model_id": model_id,
                 "operation": "edit",
                 "prompt": "stale prompt",
-                "aspect_ratio": "1:1",
+                "aspect_ratio": "4:5",
             },
         )
         assert res.status_code == 200
-        assert captured_calls[-1]["arguments"]["prompt"] == "Restyle as a comic book illustration"
-        assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
+        assert res.json()["node"]["effective_aspect_ratio"] == "4:5"
+        args = captured_calls[-1]["arguments"]
+        assert args["prompt"] == "Restyle as a comic book illustration"
+        image_input = args.get("image_url") or args["image_urls"][0]
+        assert image_input.startswith("data:image/png;base64,")
 
 
 def test_spa_static_serving_and_api_404_isolation(

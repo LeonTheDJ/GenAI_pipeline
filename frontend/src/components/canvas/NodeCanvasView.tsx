@@ -255,11 +255,11 @@ function NodeCanvasInner() {
           parent_node_id: parentId,
           source_handle: isTextParent ? 'text' : undefined,
           target_handle: isTextParent ? 'text' : 'image',
-          model_id: isImageParent ? 'fast-lightning-img2img' : 'flux-schnell',
+          model_id: isImageParent ? 'flux-2-turbo-edit' : 'flux-schnell',
           operation: isImageParent ? 'edit' : 'generate',
           prompt: isTextParent ? parentRecord?.prompt ?? '' : '',
           aspect_ratio: '4:5',
-          parameters: isImageParent ? { strength: 0.75 } : {},
+          parameters: {},
           position: { x: Math.round(dropPos.x), y: Math.round(dropPos.y - 80) },
         })
         .then(() => selectSession(activeSession.id))

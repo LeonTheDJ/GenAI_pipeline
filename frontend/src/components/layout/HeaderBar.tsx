@@ -219,13 +219,13 @@ export function HeaderBar() {
             type="button"
             disabled={isRefreshingUi}
             onClick={() => void refreshWorkspace()}
-            title="Refresh Studio viewer, Session History, and Node Canvas"
+            title="Refresh workspace and reapply all non-AI effects"
             className="inline-flex items-center gap-1.5 rounded-btn border border-brand-border bg-brand-canvas/60 px-3 py-1.5 text-xs font-bold text-brand-ink shadow-sm transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 text-brand-petrol ${isRefreshingUi ? 'animate-spin' : ''}`}
             />
-            <span>Refresh UI</span>
+            <span>Refresh</span>
           </button>
 
           <div className="flex items-center gap-1" role="group" aria-label="Undo and Redo">
