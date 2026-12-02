@@ -39,6 +39,17 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
     }
   }, [record.id, textStyledParams.text]);
 
+  useEffect(() => {
+    if (textUpstream || localText === textStyledParams.text) return;
+    const timer = window.setTimeout(() => {
+      updateLocalNodeData(record.id, {
+        tool_params: { ...textStyledParams, text: localText },
+      });
+    }, 180);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localText, record.id, textUpstream]);
+
   const effectiveText = textUpstream?.prompt ?? localText;
 
   const { livePreview, handleBakeTool } = useClientToolPreview(
@@ -85,9 +96,12 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
             value={effectiveText}
             disabled={Boolean(textUpstream)}
             onChange={(e) => {
-              const nextText = e.target.value;
-              setLocalText(nextText);
-              updateTextParam({ text: nextText });
+              setLocalText(e.target.value);
+            }}
+            onBlur={() => {
+              if (!textUpstream && localText !== textStyledParams.text) {
+                updateTextParam({ text: localText });
+              }
             }}
             placeholder="Headline text..."
             className="nodrag w-full resize-none rounded border border-white/80 bg-white p-1.5 text-[11px] text-brand-ink disabled:cursor-not-allowed disabled:opacity-75"
@@ -222,8 +236,8 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
 export class AddTextStyledNodeDefinition extends BaseCanvasNode {
   readonly operation = 'add_text_styled' as const;
   readonly title = 'Add Text Styled';
-  readonly paletteLabel = 'Add Text';
-  readonly studioToolbarLabel = 'Add Text';
+  readonly paletteLabel = 'Add Text Styled';
+  readonly studioToolbarLabel = 'Add Text Styled';
   readonly category = 'tool' as const;
   readonly icon = AddTextStyledIcon;
   readonly showInCanvasPalette = true;

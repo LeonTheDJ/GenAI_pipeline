@@ -40,14 +40,16 @@ export function AddTextStyledDrawerPanel({
     if (!baseImageUrl) return;
     let cancelled = false;
 
-    async function runPreview(): Promise<void> {
-      const url = await renderAddTextStyled(baseImageUrl!, textParams);
-      if (!cancelled) onPreviewChange(url);
-    }
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const url = await renderAddTextStyled(baseImageUrl, textParams);
+        if (!cancelled) onPreviewChange(url);
+      })();
+    }, 150);
 
-    void runPreview();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseImageUrl, textParams]);

@@ -60,7 +60,10 @@ export function TransformControlsGroup({
             <input
               type="number"
               value={values.x}
-              onChange={(e) => onChange({ x: Number(e.target.value) })}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                onChange({ x: Number.isFinite(val) ? val : 0 });
+              }}
               className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
             />
           </div>
@@ -77,7 +80,10 @@ export function TransformControlsGroup({
             <input
               type="number"
               value={values.y}
-              onChange={(e) => onChange({ y: Number(e.target.value) })}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                onChange({ y: Number.isFinite(val) ? val : 0 });
+              }}
               className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
             />
           </div>

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { ModelParametersForm } from '../../components/shared/ModelParametersForm';
 import {
@@ -32,6 +33,14 @@ function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
   const { textUpstream } = useResolvedNodeInputs(record);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [localPrompt, setLocalPrompt] = useState<string>(record.prompt);
+
+  useEffect(() => {
+    if (document.activeElement !== textareaRef.current) {
+      setLocalPrompt(record.prompt);
+    }
+  }, [record.id, record.prompt]);
 
   const modelDesc = models.find((m) => m.id === record.model_id);
   const img2imgModels = models.filter((m) => m.requires_source_image);
@@ -107,10 +116,15 @@ function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
             ) : null}
           </div>
           <textarea
+            ref={textareaRef}
             rows={2}
-            value={textUpstream ? textUpstream.prompt : record.prompt}
+            value={textUpstream ? textUpstream.prompt : localPrompt}
             disabled={Boolean(textUpstream)}
-            onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
+            onChange={(e) => {
+              const next = e.target.value;
+              setLocalPrompt(next);
+              updateLocalNodeData(record.id, { prompt: next });
+            }}
             onBlur={() => void persistNodePatch(record.id)}
             placeholder="Describe visual modification or style..."
             className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-white/80 bg-white p-2 text-xs text-brand-ink focus:border-brand-mint focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
@@ -120,6 +134,7 @@ function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
               compact
               disabled={Boolean(textUpstream)}
               onSelect={(prompt) => {
+                setLocalPrompt(prompt);
                 updateLocalNodeData(record.id, { prompt });
                 void persistNodePatch(record.id);
               }}
@@ -129,6 +144,7 @@ function RefineImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
               compact
               disabled={Boolean(textUpstream)}
               onSelect={(prompt) => {
+                setLocalPrompt(prompt);
                 updateLocalNodeData(record.id, { prompt });
                 void persistNodePatch(record.id);
               }}

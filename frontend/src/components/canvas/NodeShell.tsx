@@ -79,7 +79,7 @@ function NodeShellRoot({
   const widthClass = size === 'wide' ? 'w-[355px]' : 'w-[320px]';
   const isFavorite = Boolean(record.is_favorite);
   const borderClass = isSelected
-    ? 'border-2 border-brand-petrol ring-2 ring-brand-mint'
+    ? 'border-2 border-red-500 ring-2 ring-red-400'
     : isFavorite
       ? 'border-2 border-amber-400 ring-2 ring-amber-200/80'
       : 'border-brand-border hover:border-brand-petrol/60';

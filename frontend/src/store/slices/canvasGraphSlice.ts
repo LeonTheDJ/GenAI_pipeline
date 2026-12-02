@@ -150,7 +150,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
 
   disconnectCanvasEdge: async (edgeId) => {
     const { activeSession } = get();
-    if (!activeSession) return;
+    if (!activeSession || !activeSession.edges.some((e) => e.id === edgeId)) return;
     get().recordHistorySnapshot();
     set({ activeSession: applyOptimisticDisconnect(activeSession, edgeId) });
     try {
@@ -269,12 +269,17 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
   },
 
   deleteCanvasNode: async (nodeId) => {
+    await get().deleteCanvasNodes([nodeId]);
+  },
+
+  deleteCanvasNodes: async (nodeIds) => {
     const { activeSession } = get();
-    if (!activeSession) return;
+    if (!activeSession || nodeIds.length === 0) return;
+    const idSet = new Set(nodeIds);
     get().recordHistorySnapshot();
-    const remainingNodes = activeSession.nodes.filter((n) => n.id !== nodeId);
+    const remainingNodes = activeSession.nodes.filter((n) => !idSet.has(n.id));
     const remainingEdges = activeSession.edges.filter(
-      (e) => e.source !== nodeId && e.target !== nodeId,
+      (e) => !idSet.has(e.source) && !idSet.has(e.target),
     );
     set((state) => ({
       activeSession: {
@@ -282,15 +287,18 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         nodes: remainingNodes,
         edges: remainingEdges,
         selected_node_id:
-          activeSession.selected_node_id === nodeId
-            ? remainingNodes[remainingNodes.length - 1]?.id ?? null
+          activeSession.selected_node_id && idSet.has(activeSession.selected_node_id)
+            ? null
             : activeSession.selected_node_id,
       },
-      compareNodeIds: state.compareNodeIds.filter((id) => id !== nodeId),
+      compareNodeIds: state.compareNodeIds.filter((id) => !idSet.has(id)),
     }));
     try {
-      const updated = await studioApi.deleteNode(activeSession.id, nodeId);
-      set({ activeSession: updated });
+      let latestSession = activeSession;
+      for (const nodeId of idSet) {
+        latestSession = await studioApi.deleteNode(activeSession.id, nodeId);
+      }
+      set({ activeSession: latestSession });
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not delete node.' });
     }

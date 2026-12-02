@@ -370,7 +370,7 @@ async def delete_node(session_id: str, node_id: str) -> SessionGraph:
         e for e in session.edges if e.source != node_id and e.target != node_id
     ]
     if session.selected_node_id == node_id:
-        session.selected_node_id = session.nodes[-1].id if session.nodes else None
+        session.selected_node_id = None
     return session_storage.save_session(session)
 
 

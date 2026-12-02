@@ -137,6 +137,7 @@ export interface CanvasGraphSlice {
     measuredDimensions?: Record<string, { width: number; height: number }>,
   ) => Promise<void>;
   deleteCanvasNode: (nodeId: string) => Promise<void>;
+  deleteCanvasNodes: (nodeIds: string[]) => Promise<void>;
 }
 
 export interface NodeExecutionSlice {

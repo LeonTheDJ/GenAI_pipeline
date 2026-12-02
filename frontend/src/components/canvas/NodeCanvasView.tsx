@@ -45,7 +45,7 @@ function NodeCanvasInner() {
   const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
   const connectCanvasEdge = useStudioStore((s) => s.connectCanvasEdge);
   const disconnectCanvasEdge = useStudioStore((s) => s.disconnectCanvasEdge);
-  const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
+  const deleteCanvasNodes = useStudioStore((s) => s.deleteCanvasNodes);
   const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
   const recordHistorySnapshot = useStudioStore((s) => s.recordHistorySnapshot);
 
@@ -54,11 +54,17 @@ function NodeCanvasInner() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragStartSessionRef = useRef<SessionGraph | null>(null);
+  const prevStoreSelectedIdRef = useRef<string | null | undefined>(undefined);
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getNodes } = useReactFlow();
 
   useEffect(() => {
-    if (activeSession?.selected_node_id) {
-      setSelectedNodeIds(new Set([activeSession.selected_node_id]));
+    const storeSelectedId = activeSession?.selected_node_id ?? null;
+    if (prevStoreSelectedIdRef.current === storeSelectedId) return;
+    prevStoreSelectedIdRef.current = storeSelectedId;
+    if (storeSelectedId) {
+      setSelectedNodeIds(new Set([storeSelectedId]));
+    } else {
+      setSelectedNodeIds(new Set());
     }
   }, [activeSession?.selected_node_id]);
 
@@ -217,21 +223,37 @@ function NodeCanvasInner() {
 
   const handleNodesDelete = useCallback(
     (deletedNodes: CanvasFlowNode[]) => {
-      for (const node of deletedNodes) {
-        void deleteCanvasNode(node.id);
+      if (deletedNodes.length === 0) return;
+      const deletedSet = new Set(deletedNodes.map((n) => n.id));
+      setSelectedNodeIds(new Set());
+      setSelectedEdgeIds(new Set());
+      if (activeSession?.selected_node_id && deletedSet.has(activeSession.selected_node_id)) {
+        prevStoreSelectedIdRef.current = null;
       }
+      void deleteCanvasNodes(Array.from(deletedSet));
     },
-    [deleteCanvasNode],
+    [activeSession?.selected_node_id, deleteCanvasNodes],
   );
 
   const handleEdgesDelete = useCallback(
     (edges: Edge[]) => {
+      const currentNodes = new Set(
+        (useStudioStore.getState().activeSession?.nodes ?? []).map((n) => n.id),
+      );
       for (const edge of edges) {
+        if (
+          selectedNodeIds.has(edge.source) ||
+          selectedNodeIds.has(edge.target) ||
+          !currentNodes.has(edge.source) ||
+          !currentNodes.has(edge.target)
+        ) {
+          continue;
+        }
         void disconnectCanvasEdge(edge.id);
       }
       setSelectedEdgeIds(new Set());
     },
-    [disconnectCanvasEdge],
+    [disconnectCanvasEdge, selectedNodeIds],
   );
 
   const handleConnectEnd = useCallback(
@@ -316,21 +338,44 @@ function NodeCanvasInner() {
         onNodesDelete={handleNodesDelete}
         onEdgesDelete={handleEdgesDelete}
         onConnectEnd={handleConnectEnd}
-        onNodeClick={(_, node) => {
+        onNodeClick={(e, node) => {
           setSelectedEdgeIds(new Set());
-          setSelectedNodeIds(new Set([node.id]));
-          selectNode(node.id);
+          if (e.ctrlKey || e.metaKey) {
+            const next = new Set(selectedNodeIds);
+            if (activeSession?.selected_node_id && selectedNodeIds.size === 0) {
+              next.add(activeSession.selected_node_id);
+            }
+            if (next.has(node.id)) {
+              next.delete(node.id);
+            } else {
+              next.add(node.id);
+            }
+            setSelectedNodeIds(next);
+            const nextPrimary = next.has(node.id)
+              ? node.id
+              : Array.from(next)[next.size - 1] ?? null;
+            prevStoreSelectedIdRef.current = nextPrimary;
+            selectNode(nextPrimary);
+          } else {
+            setSelectedNodeIds(new Set([node.id]));
+            prevStoreSelectedIdRef.current = node.id;
+            selectNode(node.id);
+          }
         }}
         onEdgeClick={(_, edge) => {
           setSelectedNodeIds(new Set());
+          prevStoreSelectedIdRef.current = null;
           selectNode(null);
           setSelectedEdgeIds(new Set([edge.id]));
         }}
         onPaneClick={() => {
           setSelectedEdgeIds(new Set());
           setSelectedNodeIds(new Set());
+          prevStoreSelectedIdRef.current = null;
+          selectNode(null);
         }}
-        deleteKeyCode="Delete"
+        multiSelectionKeyCode={['Control', 'Meta']}
+        deleteKeyCode={['Delete', 'Backspace']}
         edgesFocusable
         nodesFocusable
         fitView

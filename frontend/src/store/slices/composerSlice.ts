@@ -44,11 +44,13 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
     const baseAspectRatio = inferClosestAspectRatio(parentNode);
     const defaultModel =
       models.find((m) => m.id === 'flux-2-turbo-edit')?.id ?? 'flux-2-turbo-edit';
+    const session = get().activeSession;
 
     set({
       viewMode: 'studio',
       activeStudioTool: 'none',
       studioToolForceNew: false,
+      activeSession: session ? { ...session, selected_node_id: parentNode.id } : session,
       composer: {
         prompt: '',
         modelId: defaultModel,
@@ -58,6 +60,9 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
         parameters: {},
       },
     });
+    if (session) {
+      void studioApi.patchSession(session.id, { selected_node_id: parentNode.id }).catch(() => {});
+    }
   },
 
   clearParentIteration: () =>

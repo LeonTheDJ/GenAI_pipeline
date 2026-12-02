@@ -99,6 +99,7 @@ export interface BaseQualityDropdownProps {
   id?: string;
   modelId: string;
   activeModel?: ModelDescriptor;
+  compact?: boolean;
   onSelect: (modelId: string) => void;
 }
 
@@ -106,6 +107,7 @@ export function BaseQualityDropdown({
   id,
   modelId,
   activeModel,
+  compact = false,
   onSelect,
 }: BaseQualityDropdownProps) {
   const qualitySelection = resolveBaseQualitySelection(modelId);
@@ -114,6 +116,31 @@ export function BaseQualityDropdown({
     if (rawValue !== 'low' && rawValue !== 'medium' && rawValue !== 'high') return;
     const quality = rawValue as BaseQuality;
     onSelect(BASE_QUALITY_MODELS[quality]);
+  }
+
+  if (compact) {
+    return (
+      <div>
+        <label className="block text-[10px] font-bold uppercase text-brand-muted [.node-petrol-surface_&]:text-white/90">
+          Quality
+        </label>
+        <select
+          id={id}
+          value={qualitySelection}
+          onChange={(e) => handleQualityChange(e.target.value)}
+          className="nodrag mt-0.5 w-full rounded-btn border border-brand-border bg-white px-2 py-1.5 text-xs font-semibold text-brand-ink focus:border-brand-petrol focus:outline-none"
+        >
+          <option value="low">Low (NVIDIA Sana)</option>
+          <option value="medium">Medium (FLUX.1 Schnell)</option>
+          <option value="high">High (Nano Banana Pro)</option>
+          {qualitySelection === 'custom' && activeModel ? (
+            <option value="custom" disabled>
+              Custom ({activeModel.name})
+            </option>
+          ) : null}
+        </select>
+      </div>
+    );
   }
 
   return (

@@ -164,30 +164,39 @@ export async function renderTransform(
   canvasWidth = 1024,
   canvasHeight = 1024,
 ): Promise<string> {
+  const safeCanvasWidth =
+    Number.isFinite(canvasWidth) && canvasWidth > 0 ? Math.round(canvasWidth) : 1024;
+  const safeCanvasHeight =
+    Number.isFinite(canvasHeight) && canvasHeight > 0 ? Math.round(canvasHeight) : 1024;
+  const scale = Number.isFinite(params.scale) ? params.scale : DEFAULT_TRANSFORM.scale;
+  const offsetX = Number.isFinite(params.x) ? params.x : DEFAULT_TRANSFORM.x;
+  const offsetY = Number.isFinite(params.y) ? params.y : DEFAULT_TRANSFORM.y;
+  const rotation = Number.isFinite(params.rotation) ? params.rotation : DEFAULT_TRANSFORM.rotation;
+
   const img = await loadImageElement(imageUrl);
-  const srcW = img.naturalWidth || canvasWidth;
-  const srcH = img.naturalHeight || canvasHeight;
+  const srcW = img.naturalWidth || safeCanvasWidth;
+  const srcH = img.naturalHeight || safeCanvasHeight;
 
   const canvas = document.createElement('canvas');
-  canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
+  canvas.width = safeCanvasWidth;
+  canvas.height = safeCanvasHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) return imageUrl;
 
-  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  ctx.clearRect(0, 0, safeCanvasWidth, safeCanvasHeight);
   ctx.save();
 
   let baseScale = 1;
   if (params.fitMode === 'contain') {
-    baseScale = Math.min(canvasWidth / srcW, canvasHeight / srcH);
+    baseScale = Math.min(safeCanvasWidth / srcW, safeCanvasHeight / srcH);
   } else if (params.fitMode === 'cover') {
-    baseScale = Math.max(canvasWidth / srcW, canvasHeight / srcH);
+    baseScale = Math.max(safeCanvasWidth / srcW, safeCanvasHeight / srcH);
   }
 
-  const effectiveScale = baseScale * params.scale;
+  const effectiveScale = baseScale * scale;
 
-  ctx.translate(canvasWidth / 2 + params.x, canvasHeight / 2 + params.y);
-  ctx.rotate((params.rotation * Math.PI) / 180);
+  ctx.translate(safeCanvasWidth / 2 + offsetX, safeCanvasHeight / 2 + offsetY);
+  ctx.rotate((rotation * Math.PI) / 180);
   ctx.scale(
     effectiveScale * (params.flipH ? -1 : 1),
     effectiveScale * (params.flipV ? -1 : 1),

@@ -21,7 +21,12 @@ export function useClientToolPreview(
     let cancelled = false;
 
     async function run(): Promise<void> {
-      const rendered = await computePreview();
+      let rendered: string | null = null;
+      try {
+        rendered = await computePreview();
+      } catch {
+        rendered = null;
+      }
       if (cancelled) return;
       if (rendered) {
         setLivePreview(rendered);
