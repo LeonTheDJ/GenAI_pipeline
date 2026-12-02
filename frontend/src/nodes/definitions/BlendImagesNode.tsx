@@ -129,13 +129,13 @@ function BlendImagesNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
         <div className="nodrag nowheel space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold text-brand-muted">Blend Mode</span>
+            <span className="text-[10px] font-bold text-white/90">Blend Mode</span>
             <select
               value={blendParams.blendMode}
               onChange={(e) =>
                 updateBlendParam({ blendMode: e.target.value as BlendParams['blendMode'] })
               }
-              className="nodrag rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold"
+              className="nodrag rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold text-brand-ink"
             >
               <option value="normal">Normal</option>
               <option value="multiply">Multiply</option>
@@ -154,8 +154,8 @@ function BlendImagesNodeView({ record, isSelected }: CanvasNodeViewProps) {
             onChange={(opacity) => updateBlendParam({ opacity })}
           />
 
-          <div className="rounded-btn border border-brand-border bg-brand-canvas/50 p-2 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+          <div className="space-y-1.5 rounded-btn border border-white/25 bg-white/10 p-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-white/90">
               Transform Image 2
             </div>
             <TransformControlsGroup

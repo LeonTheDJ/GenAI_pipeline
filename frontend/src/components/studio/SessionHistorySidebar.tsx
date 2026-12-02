@@ -54,7 +54,7 @@ export function SessionHistorySidebar({
   }
 
   return (
-    <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-white">
+    <aside className="flex w-[320px] shrink-0 flex-col border-l border-brand-border bg-brand-violet">
       <div className="border-b border-brand-border px-4 py-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-brand-ink">Session History ({studioNodes.length})</h2>
@@ -73,22 +73,20 @@ export function SessionHistorySidebar({
           <button
             type="button"
             onClick={() => setFilterTab('all')}
-            className={`flex-1 rounded-[6px] px-2 py-1 transition ${
-              filterTab === 'all'
-                ? 'bg-white font-bold text-brand-petrol shadow-sm'
-                : 'text-brand-muted hover:text-brand-ink'
-            }`}
+            className={`flex-1 rounded-[6px] px-2 py-1 transition ${filterTab === 'all'
+              ? 'bg-white font-bold text-brand-petrol shadow-sm'
+              : 'text-brand-muted hover:text-brand-ink'
+              }`}
           >
             All ({studioNodes.length})
           </button>
           <button
             type="button"
             onClick={() => setFilterTab('favorites')}
-            className={`flex-1 rounded-[6px] px-2 py-1 transition ${
-              filterTab === 'favorites'
-                ? 'bg-white font-bold text-brand-petrol shadow-sm'
-                : 'text-brand-muted hover:text-brand-ink'
-            }`}
+            className={`flex-1 rounded-[6px] px-2 py-1 transition ${filterTab === 'favorites'
+              ? 'bg-white font-bold text-brand-petrol shadow-sm'
+              : 'text-brand-muted hover:text-brand-ink'
+              }`}
           >
             Favorites ({favoriteCount})
           </button>
@@ -123,11 +121,10 @@ export function SessionHistorySidebar({
                     onSelectHistoryNode(node.id);
                   }
                 }}
-                className={`cursor-pointer rounded-card border p-2.5 transition ${
-                  isCurrent
-                    ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
-                    : 'border-brand-border bg-white hover:border-brand-petrol/50'
-                }`}
+                className={`cursor-pointer rounded-card border p-2.5 transition ${isCurrent
+                  ? 'border-brand-petrol bg-brand-mintSoft ring-1 ring-brand-petrol'
+                  : 'border-brand-border bg-white hover:border-brand-petrol/50'
+                  }`}
               >
                 <div className="flex gap-2.5">
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-brand-border bg-brand-canvas">
@@ -153,11 +150,10 @@ export function SessionHistorySidebar({
                           }}
                           aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
                           title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
-                          className={`inline-flex h-6 w-6 items-center justify-center rounded transition ${
-                            isFavorite
-                              ? 'text-amber-500 hover:bg-amber-50'
-                              : 'text-brand-subtle hover:bg-brand-canvas hover:text-amber-500'
-                          }`}
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded transition ${isFavorite
+                            ? 'text-amber-500 hover:bg-amber-50'
+                            : 'text-brand-subtle hover:bg-brand-canvas hover:text-amber-500'
+                            }`}
                         >
                           <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
                         </button>
@@ -179,11 +175,10 @@ export function SessionHistorySidebar({
                                 : 'Select for side-by-side comparison'
                             }
                             aria-pressed={isCompared}
-                            className={`inline-flex h-5 w-5 items-center justify-center rounded border text-xs transition ${
-                              isCompared
-                                ? 'border-brand-petrol bg-brand-petrol text-white'
-                                : 'border-brand-border bg-white text-transparent hover:border-brand-petrol/60'
-                            }`}
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded border text-xs transition ${isCompared
+                              ? 'border-brand-petrol bg-brand-petrol text-white'
+                              : 'border-brand-border bg-white text-transparent hover:border-brand-petrol/60'
+                              }`}
                           >
                             <Check className="h-3 w-3" />
                           </button>

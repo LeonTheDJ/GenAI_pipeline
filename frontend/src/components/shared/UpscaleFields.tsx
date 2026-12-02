@@ -131,13 +131,13 @@ export function UpscaleFields({
           <span
             className={
               compact
-                ? 'text-[10px] font-bold uppercase text-brand-muted'
-                : 'text-sm font-bold text-brand-ink'
+                ? 'text-[10px] font-bold uppercase text-brand-muted [.node-petrol-surface_&]:text-white/90'
+                : 'text-sm font-bold text-brand-ink [.node-petrol-surface_&]:text-white'
             }
           >
             Target Resolution
           </span>
-          <span className="text-[10px] font-semibold text-brand-muted">
+          <span className="text-[10px] font-semibold text-brand-muted [.node-petrol-surface_&]:text-white/80">
             {plan.inputWidth}×{plan.inputHeight} → {plan.effectiveWidth}×{plan.effectiveHeight}
           </span>
         </div>
@@ -167,8 +167,8 @@ export function UpscaleFields({
         <label
           className={
             compact
-              ? 'block text-[10px] font-bold uppercase text-brand-muted'
-              : 'block text-sm font-bold text-brand-ink'
+              ? 'block text-[10px] font-bold uppercase text-brand-muted [.node-petrol-surface_&]:text-white/90'
+              : 'block text-sm font-bold text-brand-ink [.node-petrol-surface_&]:text-white'
           }
         >
           Quality
@@ -220,16 +220,18 @@ export function UpscaleFields({
       <CollapsibleSection title="Advanced Settings">
         <div className="space-y-2.5">
           <div>
-            <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-brand-muted">
+            <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90">
               <span>Custom Resolution (px)</span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-petrol">
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-petrol [.node-petrol-surface_&]:text-brand-mint">
                 <Lock className="h-3 w-3" />
                 Aspect Locked
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
-                <span className="text-[10px] font-semibold text-brand-subtle">Width</span>
+                <span className="text-[10px] font-semibold text-brand-subtle [.node-petrol-surface_&]:text-white/80">
+                  Width
+                </span>
                 <input
                   type="number"
                   min={64}
@@ -240,7 +242,9 @@ export function UpscaleFields({
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] font-semibold text-brand-subtle">Height</span>
+                <span className="text-[10px] font-semibold text-brand-subtle [.node-petrol-surface_&]:text-white/80">
+                  Height
+                </span>
                 <input
                   type="number"
                   min={64}
@@ -254,7 +258,7 @@ export function UpscaleFields({
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-brand-muted">
+            <label className="block text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90">
               AI Upscale Model
             </label>
             <select

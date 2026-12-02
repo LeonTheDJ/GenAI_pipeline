@@ -56,7 +56,7 @@ export function ModelParametersForm({
           case 'select': {
             return (
               <div key={spec.key}>
-                <label className="block text-[11px] font-medium text-brand-muted">
+                <label className="block text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90">
                   {spec.label}
                 </label>
                 <select
@@ -65,7 +65,7 @@ export function ModelParametersForm({
                     updateKey(spec.key, e.target.value);
                     onCommit?.();
                   }}
-                  className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs"
+                  className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
                 >
                   {spec.options.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -81,7 +81,9 @@ export function ModelParametersForm({
             const seedFallback = spec.key === 'seed' ? fallbackSeed : undefined;
             return (
               <div key={spec.key} className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-brand-muted">{spec.label}</span>
+                <span className="text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90">
+                  {spec.label}
+                </span>
                 <input
                   type="number"
                   value={rawValue ?? seedFallback ?? ''}
@@ -91,7 +93,7 @@ export function ModelParametersForm({
                     updateKey(spec.key, trimmed ? parseInt(trimmed, 10) : null);
                   }}
                   onBlur={onCommit}
-                  className="nodrag w-28 rounded border border-brand-border bg-white px-2 py-1 text-right text-xs"
+                  className="nodrag w-28 rounded border border-brand-border bg-white px-2 py-1 text-right text-xs text-brand-ink"
                 />
               </div>
             );

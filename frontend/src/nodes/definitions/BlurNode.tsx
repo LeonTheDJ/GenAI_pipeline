@@ -75,12 +75,12 @@ function BlurNodeView({ record, isSelected }: CanvasNodeViewProps) {
           />
 
           {maskUrl ? (
-            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-ink">
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-white">
               <input
                 type="checkbox"
                 checked={blurParams.invertMask}
                 onChange={(e) => updateBlurParam({ invertMask: e.target.checked })}
-                className="nodrag accent-brand-petrol"
+                className="nodrag accent-white"
               />
               <span>Invert Mask</span>
             </label>

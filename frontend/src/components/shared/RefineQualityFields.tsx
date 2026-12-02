@@ -43,7 +43,9 @@ export function RefineQualityDropdown({
   if (compact) {
     return (
       <div>
-        <label className="block text-[10px] font-bold uppercase text-brand-muted">Quality</label>
+        <label className="block text-[10px] font-bold uppercase text-brand-muted [.node-petrol-surface_&]:text-white/90">
+          Quality
+        </label>
         <select
           id={id}
           value={qualitySelection}
@@ -163,7 +165,7 @@ export function Img2ImgModelSelect({
     <div>
       <label
         htmlFor={id}
-        className="block text-[11px] font-medium text-brand-muted"
+        className="block text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90"
       >
         Img2Img Model
       </label>

@@ -21,7 +21,7 @@ function TextPromptNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
       <NodeShell.Body>
         <div>
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-white/90">
             Prompt Snippet
           </label>
           <textarea
@@ -30,7 +30,7 @@ function TextPromptNodeView({ record, isSelected }: CanvasNodeViewProps) {
             onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
             onBlur={() => void persistNodePatch(record.id)}
             placeholder="Reusable prompt or edit instruction..."
-            className="nodrag nowheel w-full resize-none rounded-btn border border-brand-border bg-brand-canvas p-2 text-xs text-brand-ink focus:border-brand-petrol focus:outline-none"
+            className="nodrag nowheel w-full resize-none rounded-btn border border-white/80 bg-white p-2 text-xs text-brand-ink focus:border-brand-mint focus:outline-none"
           />
           <div className="mt-1">
             <NodeShell.StepSubtitle />

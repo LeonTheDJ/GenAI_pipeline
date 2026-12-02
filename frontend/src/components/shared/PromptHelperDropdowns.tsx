@@ -56,7 +56,7 @@ export function PromptSuggestionsDropdown({
       }}
       className={
         compact
-          ? 'nodrag w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2 py-1 text-[11px] font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
+          ? 'nodrag w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2 py-1 text-[11px] font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 [.node-petrol-surface_&]:border-white/80 [.node-petrol-surface_&]:bg-white'
           : 'w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
       }
     >
@@ -87,7 +87,10 @@ export function LatestPromptsDropdown({
 
   return (
     <div className="flex items-center gap-1.5">
-      <TextPromptIcon size={compact ? 13 : 14} className="shrink-0 text-brand-petrol" />
+      <TextPromptIcon
+        size={compact ? 13 : 14}
+        className="shrink-0 text-brand-petrol [.node-petrol-surface_&]:text-white"
+      />
       <select
         aria-label="Latest Prompts"
         value=""
@@ -97,7 +100,7 @@ export function LatestPromptsDropdown({
         }}
         className={
           compact
-            ? 'nodrag w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2 py-1 text-[11px] font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
+            ? 'nodrag w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2 py-1 text-[11px] font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 [.node-petrol-surface_&]:border-white/80 [.node-petrol-surface_&]:bg-white'
             : 'w-full truncate rounded-btn border border-brand-border bg-brand-canvas/70 px-2.5 py-1.5 text-xs font-medium text-brand-ink focus:border-brand-petrol focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
         }
       >

@@ -10,7 +10,10 @@ export default {
         brand: {
           petrol: '#01605B',
           petrolDark: '#014945',
-          mint: '#CBFCE9',
+          mint: '#ccfff0',
+          violet: '#edddf6',
+          mintDark: '#CBFCE9',
+          gray: '#f2f2f2',
           mintSoft: '#E8FDF5',
           cta: '#1D1D1B',
           ctaHover: '#32322F',

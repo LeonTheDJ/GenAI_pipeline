@@ -29,13 +29,15 @@ export function RangeSliderField({
 }: RangeSliderFieldProps) {
   const formattedValue = valueDisplay ?? value;
   const headerTextClass = compact ? 'text-[10px]' : 'text-[11px]';
-  const labelWeightClass = compact ? 'font-bold text-brand-muted' : 'font-semibold text-brand-ink';
+  const labelWeightClass = compact
+    ? 'font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
+    : 'font-semibold text-brand-ink [.node-petrol-surface_&]:text-white';
 
-  let valueClass = 'font-mono text-brand-ink';
+  let valueClass = 'font-mono text-brand-ink [.node-petrol-surface_&]:text-white';
   if (badgeValue) {
     valueClass = 'rounded bg-brand-mint px-1.5 font-mono text-brand-petrol';
   } else if (!compact) {
-    valueClass = 'font-mono text-brand-muted';
+    valueClass = 'font-mono text-brand-muted [.node-petrol-surface_&]:text-white/90';
   }
 
   return (
@@ -62,7 +64,11 @@ export function RangeSliderField({
         onTouchEnd={onCommit}
         className="nodrag mt-0.5 w-full accent-brand-petrol"
       />
-      {description ? <p className="mt-0.5 text-[10px] text-brand-subtle">{description}</p> : null}
+      {description ? (
+        <p className="mt-0.5 text-[10px] text-brand-subtle [.node-petrol-surface_&]:text-white/75">
+          {description}
+        </p>
+      ) : null}
     </div>
   );
 }

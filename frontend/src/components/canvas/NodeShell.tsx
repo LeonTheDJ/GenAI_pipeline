@@ -26,7 +26,7 @@ function useNodeShellContext(): NodeShellContextValue {
 
 const CHECKERBOARD_STYLE: CSSProperties = {
   backgroundImage:
-    'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
+    'linear-gradient(45deg, #ebe5e5ff 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
   backgroundSize: '12px 12px',
   backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0',
 };
@@ -86,7 +86,7 @@ function NodeShellRoot({
   return (
     <NodeShellContext.Provider value={{ record, isSelected, size }}>
       <div
-        className={`relative ${widthClass} rounded-card border bg-white shadow-md transition ${borderClass}`}
+        className={`relative ${widthClass} rounded-card border bg-brand-petrol shadow-md transition ${borderClass}`}
       >
         {isFavorite ? (
           <div
@@ -150,11 +150,10 @@ function NodeShellHeader({
           }}
           aria-label={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
           title={isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
-          className={`nodrag inline-flex h-6 w-6 items-center justify-center rounded border text-xs transition ${
-            isFavorite
-              ? 'border-amber-400 bg-amber-50 text-amber-500'
-              : 'border-brand-border bg-white text-brand-muted hover:text-amber-500'
-          }`}
+          className={`nodrag inline-flex h-6 w-6 items-center justify-center rounded border text-xs transition ${isFavorite
+            ? 'border-amber-400 bg-amber-50 text-amber-500'
+            : 'border-brand-border bg-white text-brand-muted hover:text-amber-500'
+            }`}
         >
           <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
         </button>
@@ -164,11 +163,10 @@ function NodeShellHeader({
             type="button"
             onClick={() => toggleCompareNode(record.id)}
             title="Toggle Side-by-Side Compare"
-            className={`nodrag inline-flex h-6 w-6 items-center justify-center rounded border text-xs ${
-              isCompared
-                ? 'border-brand-petrol bg-brand-petrol text-white'
-                : 'border-brand-border bg-white text-brand-muted hover:text-brand-ink'
-            }`}
+            className={`nodrag inline-flex h-6 w-6 items-center justify-center rounded border text-xs ${isCompared
+              ? 'border-brand-petrol bg-brand-petrol text-white'
+              : 'border-brand-border bg-white text-brand-muted hover:text-brand-ink'
+              }`}
           >
             <Check className="h-3.5 w-3.5" />
           </button>
@@ -191,7 +189,7 @@ function NodeShellHeader({
 function NodeShellBody({ children }: { children: ReactNode }) {
   const { size } = useNodeShellContext();
   const bodyClass = size === 'wide' ? 'space-y-3 p-3.5 text-xs' : 'space-y-2.5 p-3 text-xs';
-  return <div className={bodyClass}>{children}</div>;
+  return <div className={`${bodyClass} node-petrol-surface text-white`}>{children}</div>;
 }
 
 export interface NodeShellImagePreviewProps {
@@ -263,7 +261,7 @@ function NodeShellImagePreview({
 
   if (parentPreviewSrc) {
     return (
-      <div className="flex items-center gap-2.5 rounded-btn border border-dashed border-brand-petrol/40 bg-brand-mintSoft/50 p-2">
+      <div className="flex items-center gap-2.5 rounded-btn border border-dashed border-white/50 bg-white p-2">
         <img
           src={parentPreviewSrc}
           alt="Parent input"
@@ -279,7 +277,7 @@ function NodeShellImagePreview({
 
   if (emptyLabel) {
     return (
-      <div className="flex h-28 items-center justify-center rounded-btn border border-dashed border-brand-border bg-brand-canvas/50 px-3 text-center text-[11px] text-brand-muted">
+      <div className="flex h-28 items-center justify-center rounded-btn border border-dashed border-white/40 bg-white/10 px-3 text-center text-[11px] text-white">
         {emptyLabel}
       </div>
     );
@@ -291,7 +289,7 @@ function NodeShellImagePreview({
 function NodeShellStepSubtitle() {
   const { record } = useNodeShellContext();
   return (
-    <div className="px-0.5 text-[10px] font-semibold text-brand-muted">
+    <div className="px-0.5 text-[10px] font-semibold text-white/85">
       {formatDefaultStepDescription(record)}
     </div>
   );
@@ -310,7 +308,7 @@ function NodeShellPorts({ inputs, outputs }: NodeShellPortsProps) {
 
   return (
     <div
-      className={`${negMarginClass} flex items-start justify-between border-y border-brand-border/60 bg-brand-canvas/40 py-1.5`}
+      className={`${negMarginClass} flex items-start justify-between border-y border-white/20 bg-white/10 py-1.5`}
     >
       <div className="flex flex-col gap-1.5">
         {inputs.map((port) => (
@@ -323,7 +321,7 @@ function NodeShellPorts({ inputs, outputs }: NodeShellPortsProps) {
               title={`${port.label} input (1 wire)`}
               className={`!h-3.5 !w-3.5 !border-2 ${getPortColorClass(port, false)}`}
             />
-            <span className="text-[11px] font-semibold text-brand-ink">{port.label}</span>
+            <span className="text-[11px] font-semibold text-white">{port.label}</span>
           </div>
         ))}
       </div>
@@ -331,7 +329,7 @@ function NodeShellPorts({ inputs, outputs }: NodeShellPortsProps) {
       <div className="ml-auto flex flex-col items-end gap-1.5">
         {outputs.map((port) => (
           <div key={port.id} className={`relative flex h-5 items-center ${rightPadClass}`}>
-            <span className="text-[11px] font-semibold text-brand-ink">{port.label}</span>
+            <span className="text-[11px] font-semibold text-white">{port.label}</span>
             <Handle
               type="source"
               position={Position.Right}
@@ -375,7 +373,7 @@ function NodeShellBakeButton({
       type="button"
       disabled={disabled}
       onClick={onBake}
-      className="nodrag mt-1 inline-flex w-full items-center justify-center gap-1 rounded-btn bg-brand-cta py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+      className="nodrag mt-1 inline-flex w-full items-center justify-center gap-1 rounded-btn bg-white py-1.5 text-[11px] font-bold text-brand-petrol shadow-sm transition hover:bg-brand-mint disabled:opacity-40"
     >
       <Check className="h-3 w-3" />
       <span>{label}</span>
@@ -405,7 +403,7 @@ function NodeShellGenerationFooter({ showRunButton = true }: NodeShellGeneration
           type="button"
           disabled={record.status === 'running'}
           onClick={() => void runCanvasNode(record.id)}
-          className="nodrag flex flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-cta px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-ctaHover disabled:opacity-50"
+          className="nodrag flex flex-1 items-center justify-center gap-1.5 rounded-btn bg-white px-3 py-2 text-xs font-bold text-brand-petrol shadow-sm transition hover:bg-brand-mint disabled:opacity-50"
         >
           <ArrowRight className="h-3.5 w-3.5" />
           <span>{runLabel}</span>
@@ -417,7 +415,7 @@ function NodeShellGenerationFooter({ showRunButton = true }: NodeShellGeneration
           type="button"
           onClick={() => void addCanvasDraftNode(record.id, 'edit')}
           title="Branch a child Refine/Restyle node from this output"
-          className="nodrag inline-flex items-center gap-1 rounded-btn border border-brand-petrol bg-brand-mintSoft px-2.5 py-2 text-xs font-bold text-brand-petrol hover:bg-brand-mint"
+          className="nodrag inline-flex items-center gap-1 rounded-btn border border-white/80 bg-white/95 px-2.5 py-2 text-xs font-bold text-brand-petrol transition hover:bg-white"
         >
           <GitBranchPlus className="h-3.5 w-3.5" />
           <span>Branch</span>

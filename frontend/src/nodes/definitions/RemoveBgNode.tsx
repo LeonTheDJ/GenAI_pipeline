@@ -74,7 +74,7 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
           <button
             type="button"
             onClick={() => setShowAdvanced((prev) => !prev)}
-            className="nodrag text-[10px] font-bold text-brand-petrol hover:underline"
+            className="nodrag text-[10px] font-bold text-white/95 hover:text-brand-mint hover:underline"
           >
             {showAdvanced ? '▾ Hide Advanced Options' : '▸ Advanced Options (Model)'}
           </button>
@@ -83,7 +83,7 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
             <select
               value={remBgModel}
               onChange={(e) => setRemBgModel(e.target.value as RemoveBgModelId)}
-              className="nodrag w-full rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold"
+              className="nodrag w-full rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold text-brand-ink"
             >
               <option value="fal-ai/birefnet">BiRefNet Fast (~0.001€)</option>
               <option value="fal-ai/birefnet/v2">BiRefNet v2 Fine Edges (~0.002€)</option>
@@ -96,7 +96,7 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
               <button
                 type="button"
                 onClick={() => setShowMaskPreview((prev) => !prev)}
-                className="nodrag rounded-btn border border-brand-border bg-brand-canvas px-2.5 py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mintSoft"
+                className="nodrag rounded-btn border border-white/80 bg-white px-2.5 py-1.5 text-[11px] font-bold text-brand-ink hover:bg-brand-mint"
               >
                 {showMaskPreview ? 'Show Cutout' : 'Show Mask'}
               </button>
@@ -110,7 +110,7 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
                   void runRemoveBackground(primaryUpstream.id, record.id, remBgModel);
                 }
               }}
-              className="nodrag ml-auto inline-flex items-center gap-1 rounded-btn bg-brand-cta px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+              className="nodrag ml-auto inline-flex items-center gap-1 rounded-btn bg-white px-3 py-1.5 text-[11px] font-bold text-brand-petrol shadow-sm transition hover:bg-brand-mint disabled:opacity-40"
             >
               <Play className="h-3 w-3" />
               <span>Run Remove Bg</span>

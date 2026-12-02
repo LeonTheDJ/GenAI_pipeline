@@ -7,7 +7,7 @@ export interface ToolDrawerRootProps {
 }
 
 function ToolDrawerRoot({ children }: ToolDrawerRootProps) {
-  return <div className="flex-1 space-y-4 overflow-y-auto bg-white p-5">{children}</div>;
+  return <div className="flex-1 space-y-4 overflow-y-auto bg-brand-mint p-5">{children}</div>;
 }
 
 export interface ToolDrawerHeaderProps {

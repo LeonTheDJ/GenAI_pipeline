@@ -51,7 +51,7 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
         <div className="nodrag grid grid-cols-3 gap-2">
           <div className="col-span-2">
-            <label className="block text-[10px] font-bold uppercase text-brand-muted">Model</label>
+            <label className="block text-[10px] font-bold uppercase text-white/90">Model</label>
             <select
               value={record.model_id}
               onChange={(e) => {
@@ -78,7 +78,7 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-brand-muted">Format</label>
+            <label className="block text-[10px] font-bold uppercase text-white/90">Format</label>
             <select
               value={record.aspect_ratio}
               onChange={(e) => {
@@ -98,9 +98,9 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
         <div>
           <div className="flex items-center justify-between">
-            <label className="block text-[10px] font-bold uppercase text-brand-muted">Prompt</label>
+            <label className="block text-[10px] font-bold uppercase text-white/90">Prompt</label>
             {textUpstream ? (
-              <span className="text-[10px] font-semibold text-brand-petrol">
+              <span className="text-[10px] font-semibold text-brand-mint">
                 Wired from #{textUpstream.step_index}
               </span>
             ) : null}
@@ -112,7 +112,7 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
             onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
             onBlur={() => void persistNodePatch(record.id)}
             placeholder="Describe visual output or scene..."
-            className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-brand-border bg-brand-canvas/40 p-2 text-xs text-brand-ink focus:border-brand-petrol focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
+            className="nodrag nowheel mt-0.5 w-full resize-none rounded-btn border border-white/80 bg-white p-2 text-xs text-brand-ink focus:border-brand-mint focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
           />
           <div className="mt-1.5">
             <PromptSuggestionsDropdown

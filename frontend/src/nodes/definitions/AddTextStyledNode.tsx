@@ -90,7 +90,7 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
               updateTextParam({ text: nextText });
             }}
             placeholder="Headline text..."
-            className="nodrag w-full resize-none rounded border border-brand-border bg-brand-canvas p-1.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-75"
+            className="nodrag w-full resize-none rounded border border-white/80 bg-white p-1.5 text-[11px] text-brand-ink disabled:cursor-not-allowed disabled:opacity-75"
           />
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -108,7 +108,7 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
                 })
               }
               title="Font Family"
-              className="nodrag w-full rounded border border-brand-border bg-white px-1.5 py-1 text-[10px] font-semibold"
+              className="nodrag w-full rounded border border-brand-border bg-white px-1.5 py-1 text-[10px] font-semibold text-brand-ink"
             >
               <option value="Archivo Variable, sans-serif">Archivo</option>
               <option value="sans-serif">Sans-Serif</option>
@@ -127,7 +127,7 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
                 })
               }
               title="Font Weight"
-              className="nodrag rounded border border-brand-border bg-white px-1 py-0.5 text-[10px] font-semibold"
+              className="nodrag rounded border border-brand-border bg-white px-1 py-0.5 text-[10px] font-semibold text-brand-ink"
             >
               <option value="400">400</option>
               <option value="500">500</option>
@@ -140,8 +140,8 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
               onClick={() => updateTextParam({ bold: !textStyledParams.bold })}
               className={`nodrag rounded border py-0.5 text-[10px] font-bold ${
                 textStyledParams.bold
-                  ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
-                  : 'border-brand-border bg-white'
+                  ? 'border-white bg-brand-mint text-brand-petrol'
+                  : 'border-brand-border bg-white text-brand-ink'
               }`}
             >
               Bold
@@ -151,8 +151,8 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
               onClick={() => updateTextParam({ italic: !textStyledParams.italic })}
               className={`nodrag rounded border py-0.5 text-[10px] italic ${
                 textStyledParams.italic
-                  ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
-                  : 'border-brand-border bg-white'
+                  ? 'border-white bg-brand-mint text-brand-petrol'
+                  : 'border-brand-border bg-white text-brand-ink'
               }`}
             >
               Italic
@@ -167,7 +167,7 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
                 onClick={() => updateTextParam({ align })}
                 className={`nodrag rounded border py-0.5 text-[10px] font-bold uppercase ${
                   textStyledParams.align === align
-                    ? 'border-brand-petrol bg-brand-petrol text-white'
+                    ? 'border-white bg-brand-mint text-brand-petrol'
                     : 'border-brand-border bg-white text-brand-ink'
                 }`}
               >

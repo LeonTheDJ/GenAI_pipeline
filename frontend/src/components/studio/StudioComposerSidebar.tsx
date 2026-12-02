@@ -154,11 +154,10 @@ function BaseComposerModelSection({
                   key={tab.id}
                   type="button"
                   onClick={() => setTierFilter(tab.id)}
-                  className={`rounded-[6px] px-1.5 py-0.5 transition ${
-                    tierFilter === tab.id
-                      ? 'bg-white font-bold text-brand-petrol shadow-sm'
-                      : 'text-brand-muted hover:text-brand-ink'
-                  }`}
+                  className={`rounded-[6px] px-1.5 py-0.5 transition ${tierFilter === tab.id
+                    ? 'bg-white font-bold text-brand-petrol shadow-sm'
+                    : 'text-brand-muted hover:text-brand-ink'
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -186,9 +185,8 @@ function BaseComposerModelSection({
                   type="button"
                   disabled={needsSourceButMissing}
                   onClick={() => updateComposer({ modelId: model.id })}
-                  className={`w-full rounded-btn border p-2.5 text-left transition ${cardClass} ${
-                    needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''
-                  }`}
+                  className={`w-full rounded-btn border p-2.5 text-left transition ${cardClass} ${needsSourceButMissing ? 'cursor-not-allowed opacity-50' : ''
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -308,15 +306,15 @@ export function StudioComposerSidebar({
 
   const canOpenToolDrawer = Boolean(
     activeStudioTool !== 'none' &&
-      selectedNode &&
-      (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id),
+    selectedNode &&
+    (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id),
   );
 
   const isEditingSelectedStep = Boolean(
     selectedNode &&
-      !isPromptNewMode &&
-      !isRefineMode &&
-      (!canOpenToolDrawer || (selectedNode.operation === activeStudioTool && !studioToolForceNew)),
+    !isPromptNewMode &&
+    !isRefineMode &&
+    (!canOpenToolDrawer || (selectedNode.operation === activeStudioTool && !studioToolForceNew)),
   );
 
   const headerTitle = getSidebarHeaderTitle(
@@ -330,7 +328,7 @@ export function StudioComposerSidebar({
   const mappedFallbackRatio = activeModel?.aspect_ratio_fallbacks?.[composer.aspectRatio];
 
   return (
-    <aside className="flex w-[350px] shrink-0 flex-col border-r border-brand-border bg-white">
+    <aside className="flex w-[350px] shrink-0 flex-col border-r border-brand-border bg-brand-mint">
       <div className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-2.5">
         {isEditingSelectedStep && selectedNode ? (
           <div className="min-w-0 flex-1">
@@ -477,7 +475,7 @@ export function StudioComposerSidebar({
                     ))}
                   </select>
                   {composer.parentNodeId &&
-                  uploadedAssets.some((a) => a.id === composer.parentNodeId) ? (
+                    uploadedAssets.some((a) => a.id === composer.parentNodeId) ? (
                     <button
                       type="button"
                       title="Remove uploaded image"
@@ -525,11 +523,10 @@ export function StudioComposerSidebar({
                       key={fmt.value}
                       type="button"
                       onClick={() => updateComposer({ aspectRatio: fmt.value })}
-                      className={`flex flex-col items-center rounded-btn border py-2 text-xs transition ${
-                        active
-                          ? 'border-brand-petrol bg-brand-petrol font-bold text-white shadow-sm'
-                          : 'border-brand-border bg-white font-semibold text-brand-ink hover:border-brand-petrol'
-                      }`}
+                      className={`flex flex-col items-center rounded-btn border py-2 text-xs transition ${active
+                        ? 'border-brand-petrol bg-brand-petrol font-bold text-white shadow-sm'
+                        : 'border-brand-border bg-white font-semibold text-brand-ink hover:border-brand-petrol'
+                        }`}
                     >
                       <span>{fmt.title}</span>
                       <span className={`text-[11px] ${active ? 'text-white/85' : 'text-brand-muted'}`}>

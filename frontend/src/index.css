@@ -22,6 +22,18 @@ input[type='range'] {
   accent-color: #01605B;
 }
 
+/* Dark petrol node surface: white slider accent & dark ink inside white input boxes */
+.node-petrol-surface input[type='range'] {
+  accent-color: #FFFFFF;
+}
+
+.node-petrol-surface select,
+.node-petrol-surface input[type='number'],
+.node-petrol-surface input[type='text'],
+.node-petrol-surface textarea {
+  color: #191919;
+}
+
 /* React Flow polish */
 .react-flow__edge-path {
   stroke-width: 2px;

@@ -51,8 +51,8 @@ export function TransformControlsGroup({
             <label
               className={
                 compact
-                  ? 'text-[10px] font-bold text-brand-muted'
-                  : 'text-[11px] font-semibold text-brand-ink'
+                  ? 'text-[10px] font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
+                  : 'text-[11px] font-semibold text-brand-ink [.node-petrol-surface_&]:text-white'
               }
             >
               {compact ? 'Pos X' : 'Offset X (px)'}
@@ -61,15 +61,15 @@ export function TransformControlsGroup({
               type="number"
               value={values.x}
               onChange={(e) => onChange({ x: Number(e.target.value) })}
-              className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs"
+              className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
             />
           </div>
           <div>
             <label
               className={
                 compact
-                  ? 'text-[10px] font-bold text-brand-muted'
-                  : 'text-[11px] font-semibold text-brand-ink'
+                  ? 'text-[10px] font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
+                  : 'text-[11px] font-semibold text-brand-ink [.node-petrol-surface_&]:text-white'
               }
             >
               {compact ? 'Pos Y' : 'Offset Y (px)'}
@@ -78,7 +78,7 @@ export function TransformControlsGroup({
               type="number"
               value={values.y}
               onChange={(e) => onChange({ y: Number(e.target.value) })}
-              className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs"
+              className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
             />
           </div>
         </div>

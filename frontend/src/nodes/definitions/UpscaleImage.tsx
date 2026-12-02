@@ -106,7 +106,7 @@ function UpscaleImageView({ record, isSelected }: CanvasNodeViewProps) {
                   );
                 }
               }}
-              className="nodrag inline-flex items-center gap-1 rounded-btn bg-brand-cta px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+              className="nodrag inline-flex items-center gap-1 rounded-btn bg-white px-3 py-1.5 text-[11px] font-bold text-brand-petrol shadow-sm transition hover:bg-brand-mint disabled:opacity-40"
             >
               <Play className="h-3 w-3" />
               <span>Run Upscale</span>

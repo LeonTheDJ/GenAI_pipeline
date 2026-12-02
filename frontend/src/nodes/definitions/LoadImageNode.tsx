@@ -25,7 +25,7 @@ function LoadImageNodeView({ record, isSelected }: CanvasNodeViewProps) {
           <div className="mt-1">
             <NodeShell.StepSubtitle />
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-brand-subtle">
+          <div className="mt-0.5 truncate text-[10px] text-white/75">
             Supports RGB image or R-channel Mask output
           </div>
         </div>
