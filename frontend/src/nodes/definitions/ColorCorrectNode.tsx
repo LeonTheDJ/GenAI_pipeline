@@ -3,7 +3,11 @@ import { ColorCorrectIcon } from '../../components/icons/StudioIcons';
 import { ColorCorrectSliders } from '../../components/shared/ColorCorrectSliders';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { ColorCorrectParams } from '../../types/studio';
-import { DEFAULT_COLOR_CORRECT, renderColorCorrect } from '../../utils/imageProcessing';
+import {
+  CANVAS_PREVIEW_OPTIONS,
+  DEFAULT_COLOR_CORRECT,
+  renderColorCorrect,
+} from '../../utils/imageProcessing';
 import { BaseCanvasNode, type CanvasNodeViewProps, type PortSpec } from '../baseNode';
 import { useClientToolPreview } from '../useClientToolPreview';
 import { useResolvedNodeInputs } from '../useResolvedNodeInputs';
@@ -28,9 +32,14 @@ function ColorCorrectNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
   const { livePreview, handleBakeTool } = useClientToolPreview(
     record,
-    async () => {
+    async (mode) => {
       if (!primaryUrl) return null;
-      return renderColorCorrect(primaryUrl, colorParams, maskUrl);
+      return renderColorCorrect(
+        primaryUrl,
+        colorParams,
+        maskUrl,
+        mode === 'preview' ? CANVAS_PREVIEW_OPTIONS : undefined,
+      );
     },
     [record.tool_params, primaryUrl, maskUrl],
   );

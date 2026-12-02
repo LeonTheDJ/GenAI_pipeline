@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { TextPromptIcon } from '../../components/icons/StudioIcons';
 import { useStudioStore } from '../../store/useStudioStore';
@@ -11,6 +12,31 @@ const OUTPUT_PORTS: readonly PortSpec[] = [
 function TextPromptNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const updateLocalNodeData = useStudioStore((s) => s.updateLocalNodeData);
   const persistNodePatch = useStudioStore((s) => s.persistNodePatch);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [localPrompt, setLocalPrompt] = useState(record.prompt);
+  const latestRecordPromptRef = useRef(record.prompt);
+  latestRecordPromptRef.current = record.prompt;
+
+  useEffect(() => {
+    if (document.activeElement !== textareaRef.current) {
+      setLocalPrompt(record.prompt);
+    }
+  }, [record.id, record.prompt]);
+
+  useEffect(() => {
+    if (localPrompt === latestRecordPromptRef.current) return;
+    const timer = window.setTimeout(() => {
+      updateLocalNodeData(record.id, { prompt: localPrompt });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [localPrompt, record.id, updateLocalNodeData]);
+
+  function handleBlur(): void {
+    if (localPrompt !== latestRecordPromptRef.current) {
+      updateLocalNodeData(record.id, { prompt: localPrompt });
+    }
+    void persistNodePatch(record.id);
+  }
 
   return (
     <NodeShell.Root record={record} isSelected={isSelected}>
@@ -25,10 +51,11 @@ function TextPromptNodeView({ record, isSelected }: CanvasNodeViewProps) {
             Prompt Snippet
           </label>
           <textarea
+            ref={textareaRef}
             rows={3}
-            value={record.prompt}
-            onChange={(e) => updateLocalNodeData(record.id, { prompt: e.target.value })}
-            onBlur={() => void persistNodePatch(record.id)}
+            value={localPrompt}
+            onChange={(e) => setLocalPrompt(e.target.value)}
+            onBlur={handleBlur}
             placeholder="Reusable prompt or edit instruction..."
             className="nodrag nowheel w-full resize-none rounded-btn border border-white/80 bg-white p-2 text-xs text-brand-ink focus:border-brand-mint focus:outline-none"
           />

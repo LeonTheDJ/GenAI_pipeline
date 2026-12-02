@@ -65,7 +65,13 @@ function createFlowNodeAdapter(
       isSelected: data.isSelected,
     });
   }
-  return memo(FlowNodeWrapper);
+  return memo(
+    FlowNodeWrapper,
+    (prev, next) =>
+      prev.data.record === next.data.record &&
+      prev.data.isSelected === next.data.isSelected &&
+      prev.selected === next.selected,
+  );
 }
 
 // Module-scope nodeTypes map per skills/react-flow-canvas/SKILL.md so inputs never remount

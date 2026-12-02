@@ -220,6 +220,71 @@ export function AddTextStyledControls({
           onChange={(positionY) => onChange({ positionY })}
         />
       </div>
+
+      <div className={compact ? 'border-t border-white/20 pt-1.5 space-y-1.5' : 'border-t border-brand-border pt-2.5 space-y-2'}>
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={
+              compact
+                ? 'text-[10px] font-bold text-white/90'
+                : 'text-[11px] font-semibold text-brand-ink'
+            }
+          >
+            Background Box
+          </span>
+          <button
+            type="button"
+            onClick={() => onChange({ backgroundEnabled: !values.backgroundEnabled })}
+            className={
+              compact
+                ? `nodrag rounded border px-2 py-0.5 text-[10px] font-bold ${
+                    values.backgroundEnabled ? toggleActiveClass : toggleIdleClass
+                  }`
+                : `rounded-btn border px-2.5 py-1 text-[11px] font-bold ${
+                    values.backgroundEnabled ? toggleActiveClass : toggleIdleClass
+                  }`
+            }
+          >
+            {values.backgroundEnabled ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        {values.backgroundEnabled ? (
+          <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
+            <div className={compact ? 'grid grid-cols-2 gap-1.5 items-center' : 'grid grid-cols-2 gap-2 items-end'}>
+              <ColorPickerField
+                label={compact ? undefined : 'Box Color'}
+                title="Background Box Color"
+                value={values.backgroundColor}
+                compact={compact}
+                onChange={(backgroundColor) => onChange({ backgroundColor })}
+              />
+              <RangeSliderField
+                label="Opacity"
+                value={values.backgroundOpacity}
+                min={0}
+                max={100}
+                step={5}
+                valueDisplay={`${values.backgroundOpacity}%`}
+                compact={compact}
+                onChange={(backgroundOpacity) => onChange({ backgroundOpacity })}
+              />
+            </div>
+
+            <RangeSliderField
+              label="Box Padding"
+              value={values.backgroundPadding}
+              min={0}
+              max={80}
+              step={2}
+              valueDisplay={`${values.backgroundPadding}px`}
+              badgeValue={!compact}
+              compact={compact}
+              onChange={(backgroundPadding) => onChange({ backgroundPadding })}
+            />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

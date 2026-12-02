@@ -4,7 +4,11 @@ import { AddTextStyledIcon } from '../../components/icons/StudioIcons';
 import { AddTextStyledControls } from '../../components/shared/AddTextStyledControls';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { AddTextStyledParams } from '../../types/studio';
-import { DEFAULT_ADD_TEXT_STYLED, renderAddTextStyled } from '../../utils/imageProcessing';
+import {
+  CANVAS_PREVIEW_OPTIONS,
+  DEFAULT_ADD_TEXT_STYLED,
+  renderAddTextStyled,
+} from '../../utils/imageProcessing';
 import { BaseCanvasNode, type CanvasNodeViewProps, type PortSpec } from '../baseNode';
 import { useClientToolPreview } from '../useClientToolPreview';
 import { useResolvedNodeInputs } from '../useResolvedNodeInputs';
@@ -53,9 +57,13 @@ function AddTextStyledNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
   const { livePreview, handleBakeTool } = useClientToolPreview(
     record,
-    async () => {
+    async (mode) => {
       if (!primaryUrl) return null;
-      return renderAddTextStyled(primaryUrl, { ...textStyledParams, text: effectiveText });
+      return renderAddTextStyled(
+        primaryUrl,
+        { ...textStyledParams, text: effectiveText },
+        mode === 'preview' ? CANVAS_PREVIEW_OPTIONS : undefined,
+      );
     },
     [record.tool_params, primaryUrl, textUpstream?.prompt],
   );

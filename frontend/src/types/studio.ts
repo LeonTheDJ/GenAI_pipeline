@@ -193,6 +193,10 @@ export interface AddTextStyledParams {
   scale: number;       // 0.2 to 4.0
   positionX: number;   // -50 to 50 (%)
   positionY: number;   // -50 to 50 (%)
+  backgroundEnabled: boolean;
+  backgroundColor: string;
+  backgroundOpacity: number; // 0 to 100 (%)
+  backgroundPadding: number; // 0 to 80 (px at 1024px reference width)
 }
 
 export interface ColorCorrectParams {

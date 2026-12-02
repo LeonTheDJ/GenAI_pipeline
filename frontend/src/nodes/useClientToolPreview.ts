@@ -23,7 +23,7 @@ function resolveBakedDataUrl(
 
 export function useClientToolPreview(
   record: GenerationNode,
-  computePreview: () => Promise<string | null>,
+  computePreview: (mode?: 'preview' | 'bake') => Promise<string | null>,
   deps: ReadonlyArray<unknown>,
 ): ClientToolPreviewResult {
   const uiRefreshNonce = useStudioStore((s) => s.uiRefreshNonce);
@@ -32,6 +32,7 @@ export function useClientToolPreview(
 
   const computePreviewRef = useRef(computePreview);
   computePreviewRef.current = computePreview;
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,7 +40,7 @@ export function useClientToolPreview(
     async function run(): Promise<void> {
       let rendered: string | null = null;
       try {
-        rendered = await computePreviewRef.current();
+        rendered = await computePreviewRef.current('preview');
       } catch {
         rendered = null;
       }
@@ -47,14 +48,26 @@ export function useClientToolPreview(
       setLivePreview(rendered ?? record.image_url ?? null);
     }
 
-    void run();
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      void run();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void run();
+    }, 45);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [...deps, record.image_url, uiRefreshNonce]);
 
   async function handleBakeTool(): Promise<void> {
-    const freshPreview = await computePreviewRef.current();
+    const freshPreview = await computePreviewRef.current('bake');
     const baked = resolveBakedDataUrl(freshPreview, livePreview);
     if (!baked) return;
     setLivePreview(baked);

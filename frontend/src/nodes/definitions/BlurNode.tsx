@@ -3,7 +3,7 @@ import { BlurIcon } from '../../components/icons/StudioIcons';
 import { RangeSliderField } from '../../components/ui/RangeSliderField';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { BlurParams } from '../../types/studio';
-import { DEFAULT_BLUR, renderBlur } from '../../utils/imageProcessing';
+import { CANVAS_PREVIEW_OPTIONS, DEFAULT_BLUR, renderBlur } from '../../utils/imageProcessing';
 import { BaseCanvasNode, type CanvasNodeViewProps, type PortSpec } from '../baseNode';
 import { useClientToolPreview } from '../useClientToolPreview';
 import { useResolvedNodeInputs } from '../useResolvedNodeInputs';
@@ -28,9 +28,14 @@ function BlurNodeView({ record, isSelected }: CanvasNodeViewProps) {
 
   const { livePreview, handleBakeTool } = useClientToolPreview(
     record,
-    async () => {
+    async (mode) => {
       if (!primaryUrl) return null;
-      return renderBlur(primaryUrl, blurParams, maskUrl);
+      return renderBlur(
+        primaryUrl,
+        blurParams,
+        maskUrl,
+        mode === 'preview' ? CANVAS_PREVIEW_OPTIONS : undefined,
+      );
     },
     [record.tool_params, primaryUrl, maskUrl],
   );

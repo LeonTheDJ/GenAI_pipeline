@@ -18,6 +18,46 @@ export const DEFAULT_BLUR: BlurParams = {
   invertMask: false,
 };
 
+export interface RenderOutputOptions {
+  maxDimension?: number;
+  mimeType?: 'image/png' | 'image/webp' | 'image/jpeg';
+  quality?: number;
+}
+
+export const CANVAS_PREVIEW_OPTIONS: RenderOutputOptions = {
+  maxDimension: 480,
+  mimeType: 'image/webp',
+  quality: 0.88,
+};
+
+function resolveRenderDimensions(
+  naturalWidth: number,
+  naturalHeight: number,
+  maxDimension?: number,
+): { w: number; h: number; scaleRatio: number } {
+  if (!maxDimension || maxDimension <= 0) {
+    return { w: naturalWidth, h: naturalHeight, scaleRatio: 1 };
+  }
+  const largest = Math.max(naturalWidth, naturalHeight);
+  if (largest <= maxDimension) {
+    return { w: naturalWidth, h: naturalHeight, scaleRatio: 1 };
+  }
+  const scaleRatio = maxDimension / largest;
+  return {
+    w: Math.max(1, Math.round(naturalWidth * scaleRatio)),
+    h: Math.max(1, Math.round(naturalHeight * scaleRatio)),
+    scaleRatio,
+  };
+}
+
+function encodeCanvas(canvas: HTMLCanvasElement, options?: RenderOutputOptions): string {
+  const mimeType = options?.mimeType ?? 'image/png';
+  if (mimeType === 'image/webp' || mimeType === 'image/jpeg') {
+    return canvas.toDataURL(mimeType, options?.quality ?? 0.88);
+  }
+  return canvas.toDataURL('image/png');
+}
+
 export const DEFAULT_ADD_TEXT_STYLED: AddTextStyledParams = {
   text: 'FRESH HARVEST',
   color: '#FFFFFF',
@@ -29,6 +69,10 @@ export const DEFAULT_ADD_TEXT_STYLED: AddTextStyledParams = {
   scale: 1.0,
   positionX: 0,
   positionY: 0,
+  backgroundEnabled: false,
+  backgroundColor: '#1D1D1B',
+  backgroundOpacity: 75,
+  backgroundPadding: 16,
 };
 
 export const DEFAULT_TRANSFORM: TransformParams = {
@@ -156,17 +200,19 @@ async function renderFilteredEffectWithMask(
   filterCss: string | null,
   maskUrl?: string | null,
   invertMask = false,
+  options?: RenderOutputOptions,
 ): Promise<string> {
   const img = await loadImageElement(imageUrl);
-  const w = img.naturalWidth || 512;
-  const h = img.naturalHeight || 512;
+  const naturalW = img.naturalWidth || 512;
+  const naturalH = img.naturalHeight || 512;
+  const { w, h } = resolveRenderDimensions(naturalW, naturalH, options?.maxDimension);
 
   const baseSurface = createCanvas2D(w, h);
   if (!baseSurface) return imageUrl;
   baseSurface.ctx.drawImage(img, 0, 0, w, h);
 
   if (!filterCss) {
-    return baseSurface.canvas.toDataURL('image/png');
+    return encodeCanvas(baseSurface.canvas, options);
   }
 
   const effectSurface = createCanvas2D(w, h);
@@ -180,13 +226,13 @@ async function renderFilteredEffectWithMask(
       const maskImg = await loadImageElement(maskUrl);
       applyRedChannelMask(effectSurface.ctx, maskImg, w, h, invertMask);
       baseSurface.ctx.drawImage(effectSurface.canvas, 0, 0);
-      return baseSurface.canvas.toDataURL('image/png');
+      return encodeCanvas(baseSurface.canvas, options);
     } catch {
       // Fallback to unmasked effect if mask fails to load
     }
   }
 
-  return effectSurface.canvas.toDataURL('image/png');
+  return encodeCanvas(effectSurface.canvas, options);
 }
 
 export async function extractAlphaMaskDataUrl(srcUrl: string): Promise<string> {
@@ -216,18 +262,28 @@ export async function renderColorCorrect(
   imageUrl: string,
   params: ColorCorrectParams,
   maskUrl?: string | null,
+  options?: RenderOutputOptions,
 ): Promise<string> {
   const filterCss = `hue-rotate(${params.hue}deg) saturate(${params.saturation}%) brightness(${params.brightness}%) contrast(${params.contrast}%)`;
-  return renderFilteredEffectWithMask(imageUrl, filterCss, maskUrl);
+  return renderFilteredEffectWithMask(imageUrl, filterCss, maskUrl, false, options);
 }
 
 export async function renderBlur(
   imageUrl: string,
   params: BlurParams,
   maskUrl?: string | null,
+  options?: RenderOutputOptions,
 ): Promise<string> {
-  const filterCss = params.radius > 0 ? `blur(${params.radius}px)` : null;
-  return renderFilteredEffectWithMask(imageUrl, filterCss, maskUrl, params.invertMask);
+  let effectiveRadius = params.radius;
+  if (effectiveRadius > 0 && options?.maxDimension) {
+    const img = await loadImageElement(imageUrl);
+    const naturalW = img.naturalWidth || 512;
+    const naturalH = img.naturalHeight || 512;
+    const { scaleRatio } = resolveRenderDimensions(naturalW, naturalH, options.maxDimension);
+    effectiveRadius = params.radius * scaleRatio;
+  }
+  const filterCss = effectiveRadius > 0 ? `blur(${effectiveRadius}px)` : null;
+  return renderFilteredEffectWithMask(imageUrl, filterCss, maskUrl, params.invertMask, options);
 }
 
 export async function renderTransform(
@@ -355,10 +411,12 @@ function getTextAnchorX(
 export async function renderAddTextStyled(
   imageUrl: string,
   params: AddTextStyledParams,
+  options?: RenderOutputOptions,
 ): Promise<string> {
   const img = await loadImageElement(imageUrl);
-  const w = img.naturalWidth || 1024;
-  const h = img.naturalHeight || 1024;
+  const naturalW = img.naturalWidth || 1024;
+  const naturalH = img.naturalHeight || 1024;
+  const { w, h } = resolveRenderDimensions(naturalW, naturalH, options?.maxDimension);
 
   const surface = createCanvas2D(w, h);
   if (!surface) return imageUrl;
@@ -367,21 +425,17 @@ export async function renderAddTextStyled(
 
   const rawText = params.text ?? '';
   if (!rawText.trim()) {
-    return surface.canvas.toDataURL('image/png');
+    return encodeCanvas(surface.canvas, options);
   }
 
-  const fontSize = Math.max(12, Math.round(w * 0.08 * params.scale));
+  const fontSize = Math.max(4, Math.round(w * 0.08 * params.scale));
   const effectiveWeight = params.bold ? 'bold' : params.fontWeight;
   const italicPrefix = params.italic ? 'italic ' : '';
 
   surface.ctx.save();
   surface.ctx.font = `${italicPrefix}${effectiveWeight} ${fontSize}px ${params.fontFamily}`;
-  surface.ctx.fillStyle = params.color || '#FFFFFF';
   surface.ctx.textBaseline = 'middle';
   surface.ctx.textAlign = params.align;
-  surface.ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-  surface.ctx.shadowBlur = Math.max(4, Math.round(fontSize * 0.12));
-  surface.ctx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.04));
 
   const lines = rawText.split('\n');
   const lineHeight = fontSize * 1.18;
@@ -389,12 +443,59 @@ export async function renderAddTextStyled(
   const centerX = w / 2 + (params.positionX / 100) * w;
   const centerY = h / 2 + (params.positionY / 100) * h;
   const anchorX = getTextAnchorX(params.align, centerX, boxWidth);
-
   const startY = centerY - ((lines.length - 1) * lineHeight) / 2;
+
+  if (params.backgroundEnabled) {
+    const measuredWidths = lines.map((line) => surface.ctx.measureText(line).width);
+    const maxLineWidth = Math.min(boxWidth, Math.max(...measuredWidths, 0));
+    if (maxLineWidth > 0) {
+      const totalTextHeight = (lines.length - 1) * lineHeight + fontSize;
+      const textTop = centerY - totalTextHeight / 2;
+      let textLeft = anchorX - maxLineWidth / 2;
+      if (params.align === 'left') textLeft = anchorX;
+      else if (params.align === 'right') textLeft = anchorX - maxLineWidth;
+
+      const pad = Math.max(
+        0,
+        (params.backgroundPadding ?? DEFAULT_ADD_TEXT_STYLED.backgroundPadding) * (w / 1024),
+      );
+      const rectX = textLeft - pad;
+      const rectY = textTop - pad;
+      const rectW = maxLineWidth + pad * 2;
+      const rectH = totalTextHeight + pad * 2;
+      const radius = Math.min(pad * 0.35, 12 * (w / 1024));
+      const opacity =
+        Math.max(
+          0,
+          Math.min(100, params.backgroundOpacity ?? DEFAULT_ADD_TEXT_STYLED.backgroundOpacity),
+        ) / 100;
+
+      surface.ctx.save();
+      surface.ctx.shadowColor = 'transparent';
+      surface.ctx.shadowBlur = 0;
+      surface.ctx.shadowOffsetY = 0;
+      surface.ctx.globalAlpha = opacity;
+      surface.ctx.fillStyle = params.backgroundColor || DEFAULT_ADD_TEXT_STYLED.backgroundColor;
+      if (typeof surface.ctx.roundRect === 'function' && radius > 0) {
+        surface.ctx.beginPath();
+        surface.ctx.roundRect(rectX, rectY, rectW, rectH, radius);
+        surface.ctx.fill();
+      } else {
+        surface.ctx.fillRect(rectX, rectY, rectW, rectH);
+      }
+      surface.ctx.restore();
+    }
+  }
+
+  surface.ctx.fillStyle = params.color || '#FFFFFF';
+  surface.ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  surface.ctx.shadowBlur = Math.max(2, Math.round(fontSize * 0.12));
+  surface.ctx.shadowOffsetY = Math.max(1, Math.round(fontSize * 0.04));
+
   lines.forEach((line, idx) => {
     surface.ctx.fillText(line, anchorX, startY + idx * lineHeight, boxWidth);
   });
 
   surface.ctx.restore();
-  return surface.canvas.toDataURL('image/png');
+  return encodeCanvas(surface.canvas, options);
 }
