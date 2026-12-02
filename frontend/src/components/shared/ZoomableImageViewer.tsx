@@ -1,14 +1,8 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
+import { CHECKERBOARD_STYLE } from '../ui/checkerboardStyle';
 
-export const STAGE_CHECKERBOARD: CSSProperties = {
-  backgroundImage:
-    'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
-  backgroundSize: '14px 14px',
-  backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-};
-
-export interface ZoomableImageViewerProps {
+interface ZoomableImageViewerProps {
   src: string;
   alt?: string;
   checkerboard?: boolean;
@@ -95,7 +89,7 @@ export function ZoomableImageViewer({
             style={{
               transform: `translate(${panX}%, ${panY}%) scale(${zoom})`,
               transformOrigin: 'center center',
-              ...(checkerboard ? STAGE_CHECKERBOARD : {}),
+              ...(checkerboard ? CHECKERBOARD_STYLE : {}),
             }}
           />
         </div>

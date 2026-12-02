@@ -1,11 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStudioStore } from '../store/useStudioStore';
 import type { GenerationNode } from '../types/studio';
 
-export interface ClientToolPreviewResult {
+interface ClientToolPreviewResult {
   livePreview: string | null;
   setLivePreview: (url: string | null) => void;
   handleBakeTool: () => Promise<void>;
+}
+
+function resolveBakedDataUrl(
+  freshPreview: string | null,
+  fallbackPreview: string | null,
+): string | null {
+  if (freshPreview?.startsWith('data:image/')) {
+    return freshPreview;
+  }
+  if (fallbackPreview?.startsWith('data:image/')) {
+    return fallbackPreview;
+  }
+  return null;
 }
 
 export function useClientToolPreview(
@@ -17,41 +30,32 @@ export function useClientToolPreview(
   const updateToolNodeParams = useStudioStore((s) => s.updateToolNodeParams);
   const [livePreview, setLivePreview] = useState<string | null>(record.image_url ?? null);
 
+  const computePreviewRef = useRef(computePreview);
+  computePreviewRef.current = computePreview;
+
   useEffect(() => {
     let cancelled = false;
 
     async function run(): Promise<void> {
       let rendered: string | null = null;
       try {
-        rendered = await computePreview();
+        rendered = await computePreviewRef.current();
       } catch {
         rendered = null;
       }
       if (cancelled) return;
-      if (rendered) {
-        setLivePreview(rendered);
-      } else if (record.image_url) {
-        setLivePreview(record.image_url);
-      } else {
-        setLivePreview(null);
-      }
+      setLivePreview(rendered ?? record.image_url ?? null);
     }
 
     void run();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, record.image_url, uiRefreshNonce]);
 
   async function handleBakeTool(): Promise<void> {
-    const freshPreview = await computePreview();
-    const baked =
-      freshPreview && freshPreview.startsWith('data:image/')
-        ? freshPreview
-        : livePreview && livePreview.startsWith('data:image/')
-          ? livePreview
-          : null;
+    const freshPreview = await computePreviewRef.current();
+    const baked = resolveBakedDataUrl(freshPreview, livePreview);
     if (!baked) return;
     setLivePreview(baked);
     const latestNode = useStudioStore

@@ -1,6 +1,6 @@
 import time
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from app.adapters.birefnet_rembg import (
@@ -16,12 +16,13 @@ from app.adapters.upscale import (
 )
 from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
 from app.schemas.generation import (
-    BakeImageRequest,
     DraftNodeCreateRequest,
     DraftNodeUpdateRequest,
     EdgeConnectRequest,
     GenerationNode,
     GenerationResponse,
+    NodeOperation,
+    NodePosition,
     RemoveBgRequest,
     SessionCreateRequest,
     SessionGraph,
@@ -31,7 +32,7 @@ from app.schemas.generation import (
     UnifiedGenerationRequest,
     UpscaleRequest,
 )
-from app.schemas.models import ModelDescriptor
+from app.schemas.models import CostTier, ModelDescriptor
 from app.services.cost_tracker import BudgetSummary, cost_tracker
 from app.services.storage import ACTIVE_RUNNING_NODES, session_storage, utc_now_iso
 
@@ -50,26 +51,191 @@ UTILITY_OPERATIONS = {
     "blend",
 }
 
+CLIENT_BAKE_OPERATIONS = {
+    "text",
+    "add_text_styled",
+    "color_correct",
+    "blur",
+    "transform",
+    "blend",
+}
+
+PRIMARY_IMAGE_HANDLES = (None, "input", "image", "image_1", "base_image")
+
+OPERATION_TITLES: dict[str, str] = {
+    "generate": "Base Generation",
+    "edit": "Instructional Edit",
+    "variation": "Style Variation",
+    "upload": "Load Image",
+    "text": "Text Prompt",
+    "add_text_styled": "Add Text Styled",
+    "color_correct": "Color Correct",
+    "blur": "Blur",
+    "transform": "Transform",
+    "remove_bg": "Remove Background",
+    "upscale": "Upscale Image",
+    "blend": "Blend Images",
+}
+
 
 class KeyVerifyRequest(BaseModel):
     api_key: Optional[str] = None
 
 
 def _operation_title(operation: str) -> str:
-    return {
-        "generate": "Base Generation",
-        "edit": "Instructional Edit",
-        "variation": "Style Variation",
-        "upload": "Load Image",
-        "text": "Text Prompt",
-        "add_text_styled": "Add Text Styled",
-        "color_correct": "Color Correct",
-        "blur": "Blur",
-        "transform": "Transform",
-        "remove_bg": "Remove Background",
-        "upscale": "Upscale Image",
-        "blend": "Blend Images",
-    }.get(operation, "Generation")
+    return OPERATION_TITLES.get(operation, "Generation")
+
+
+def _new_node_id() -> str:
+    return f"node_{uuid.uuid4().hex[:10]}"
+
+
+def _default_step_label(step_index: int, operation: str) -> str:
+    return f"Step {step_index} • {_operation_title(operation)}"
+
+
+def _get_session_or_404(session_id: str) -> SessionGraph:
+    session = session_storage.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return session
+
+
+def _find_node(session: SessionGraph, node_id: Optional[str]) -> Optional[GenerationNode]:
+    if not node_id:
+        return None
+    return next((n for n in session.nodes if n.id == node_id), None)
+
+
+def _get_node_or_404(session: SessionGraph, node_id: str) -> GenerationNode:
+    node = _find_node(session, node_id)
+    if not node:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
+    return node
+
+
+def _apply_text_prompt_to_node(node: GenerationNode, prompt: str) -> None:
+    node.prompt = prompt
+    if node.operation == "add_text_styled":
+        node.tool_params = {**(node.tool_params or {}), "text": prompt}
+
+
+def _resolve_draft_target_handle(
+    requested_handle: Optional[str],
+    is_text_parent: bool,
+    is_utility: bool,
+    effective_parent_id: Optional[str],
+) -> Optional[str]:
+    if requested_handle:
+        return requested_handle
+    if is_text_parent:
+        return "text"
+    if not is_utility and effective_parent_id:
+        return "image"
+    return None
+
+
+def _record_completed_generation(session_id: str, node: GenerationNode) -> None:
+    cost_tracker.record_generation(
+        timestamp=node.created_at,
+        session_id=session_id,
+        node_id=node.id,
+        model_id=node.model_id,
+        model_name=node.model_name,
+        cost_tier=node.cost_tier,
+        estimated_cost_eur=node.estimated_cost_eur,
+        duration_ms=node.duration_ms,
+        aspect_ratio=node.effective_aspect_ratio,
+    )
+
+
+def _mark_node_failed(
+    session: SessionGraph,
+    node: GenerationNode,
+    start_ts: float,
+    exc: Exception,
+) -> None:
+    node.status = "error"
+    node.error_message = str(exc)
+    node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
+    session_storage.save_session(session)
+
+
+def _resolve_tool_source(
+    session_id: str,
+    source_node_id: str,
+    action_label: str,
+) -> tuple[SessionGraph, GenerationNode, str]:
+    session = _get_session_or_404(session_id)
+    source_node = _find_node(session, source_node_id)
+    if not source_node or not source_node.image_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Source node must have a completed image.",
+        )
+
+    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(None, source_node)
+    if not resolved_source_for_fal:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Could not resolve source image for {action_label}.",
+        )
+    return session, source_node, resolved_source_for_fal
+
+
+def _prepare_tool_target_node(
+    session: SessionGraph,
+    source_node: GenerationNode,
+    existing_node_id: Optional[str],
+    position: Optional[NodePosition],
+    operation: NodeOperation,
+    model_id: str,
+    model_name: str,
+    cost_tier: CostTier,
+    estimated_cost_eur: float,
+    prompt: str,
+) -> GenerationNode:
+    existing_node = _find_node(session, existing_node_id)
+    if existing_node:
+        target_node = existing_node
+        target_node.parent_node_id = source_node.id
+        target_node.source_image_url = source_node.image_url
+        target_node.model_id = model_id
+        target_node.model_name = model_name
+        target_node.provider = "fal.ai"
+        target_node.cost_tier = cost_tier
+        target_node.estimated_cost_eur = estimated_cost_eur
+        target_node.status = "running"
+        target_node.error_message = None
+    else:
+        step_idx = session_storage.allocate_step_index(session)
+        pos = position or session_storage.compute_next_position(session, source_node.id)
+        target_node = GenerationNode(
+            id=_new_node_id(),
+            session_id=session.id,
+            parent_node_id=source_node.id,
+            step_index=step_idx,
+            label=_default_step_label(step_idx, operation),
+            operation=operation,
+            status="running",
+            model_id=model_id,
+            model_name=model_name,
+            provider="fal.ai",
+            cost_tier=cost_tier,
+            estimated_cost_eur=estimated_cost_eur,
+            prompt=prompt,
+            aspect_ratio=source_node.aspect_ratio,
+            effective_aspect_ratio=source_node.effective_aspect_ratio,
+            source_image_url=source_node.image_url,
+            created_at=utc_now_iso(),
+            position=pos,
+        )
+        session.nodes.append(target_node)
+
+    session_storage.ensure_edge(session, source_node.id, target_node.id, operation)
+    session.selected_node_id = target_node.id
+    session_storage.save_session(session)
+    return target_node
 
 
 @router.get("/health")
@@ -82,14 +248,6 @@ async def get_runtime_config(
     x_fal_key: Optional[str] = Header(default=None, alias="X-Fal-Key"),
 ) -> KeyStatusResponse:
     return inspect_key_status(x_fal_key)
-
-
-@router.post("/copilot/enhance")
-async def copilot_enhance_disabled() -> None:
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Copilot prompt enhancement is disabled in v1.",
-    )
 
 
 @router.get("/budget", response_model=BudgetSummary)
@@ -129,10 +287,7 @@ async def create_session(req: SessionCreateRequest) -> SessionGraph:
 
 @router.get("/sessions/{session_id}", response_model=SessionGraph)
 async def get_session(session_id: str) -> SessionGraph:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-    return session
+    return _get_session_or_404(session_id)
 
 
 @router.patch("/sessions/{session_id}", response_model=SessionGraph)
@@ -153,36 +308,28 @@ async def restore_session(session_id: str, req: SessionRestoreRequest) -> Sessio
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str) -> dict[str, bool]:
-    deleted = session_storage.delete_session(session_id)
-    if not deleted:
+    if not session_storage.delete_session(session_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
     return {"deleted": True}
 
 
 @router.post("/sessions/{session_id}/nodes", response_model=GenerationResponse, status_code=status.HTTP_201_CREATED)
 async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> GenerationResponse:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    session = _get_session_or_404(session_id)
 
     is_utility = req.operation in UTILITY_OPERATIONS
-    parent_node = (
-        next((n for n in session.nodes if n.id == req.parent_node_id), None)
-        if req.parent_node_id
-        else None
-    )
+    parent_node = _find_node(session, req.parent_node_id)
     is_text_parent = parent_node is not None and parent_node.operation == "text"
     is_text_target = req.target_handle == "text" or is_text_parent
+
     effective_parent_id = None if is_text_target else req.parent_node_id
     effective_source_handle = req.source_handle or ("text" if is_text_parent else None)
-    effective_target_handle = req.target_handle or (
-        "text"
-        if is_text_parent
-        else ("image" if not is_utility and effective_parent_id else None)
+    effective_target_handle = _resolve_draft_target_handle(
+        req.target_handle, is_text_parent, is_utility, effective_parent_id
     )
 
     step_idx = session_storage.allocate_step_index(session)
-    node_id = f"node_{uuid.uuid4().hex[:10]}"
+    node_id = _new_node_id()
     pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
     source_preview = (
         None
@@ -190,45 +337,28 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
         else (req.source_image_url or (parent_node.image_url if parent_node else None))
     )
 
+    image_url: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    node_status: Literal["draft", "completed"] = "draft"
+    ratio_note: Optional[str] = None
+
     if is_utility:
-        image_url = None
-        width = None
-        height = None
         if req.baked_image_data_url:
             image_url, width, height = session_storage.save_data_url_to_asset(
                 req.baked_image_data_url, node_id
             )
-        draft = GenerationNode(
-            id=node_id,
-            session_id=session.id,
-            parent_node_id=effective_parent_id,
-            step_index=step_idx,
-            label=f"Step {step_idx} • {_operation_title(req.operation)}",
-            operation=req.operation,
-            status="completed"
-            if (
-                req.operation in {"text", "add_text_styled", "color_correct", "blur", "transform", "blend"}
-                and (image_url or req.operation == "text")
-            )
-            else "draft",
-            model_id="local-tool",
-            model_name=_operation_title(req.operation),
-            provider="Local Client / CPU",
-            cost_tier="budget",
-            estimated_cost_eur=0.0,
-            prompt=req.prompt,
-            aspect_ratio=req.aspect_ratio,
-            effective_aspect_ratio=req.aspect_ratio,
-            source_image_url=source_preview,
-            image_url=image_url,
-            mask_url=req.mask_url,
-            width=width,
-            height=height,
-            parameters=req.parameters,
-            tool_params=req.tool_params,
-            created_at=utc_now_iso(),
-            position=pos,
+        is_ready_client_tool = req.operation in CLIENT_BAKE_OPERATIONS and bool(
+            image_url or req.operation == "text"
         )
+        if is_ready_client_tool:
+            node_status = "completed"
+        model_id = "local-tool"
+        model_name = _operation_title(req.operation)
+        provider = "Local Client / CPU"
+        cost_tier: CostTier = "budget"
+        estimated_cost_eur = 0.0
+        effective_ratio = req.aspect_ratio
     else:
         try:
             adapter = model_registry.get_adapter(req.model_id)
@@ -236,29 +366,39 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
         effective_ratio, ratio_note = adapter.resolve_aspect_ratio(req.aspect_ratio)
-        draft = GenerationNode(
-            id=node_id,
-            session_id=session.id,
-            parent_node_id=effective_parent_id,
-            step_index=step_idx,
-            label=f"Step {step_idx} • {_operation_title(req.operation)}",
-            operation=req.operation,
-            status="draft",
-            model_id=adapter.descriptor.id,
-            model_name=adapter.descriptor.name,
-            provider=adapter.descriptor.provider,
-            cost_tier=adapter.descriptor.cost_tier,
-            estimated_cost_eur=adapter.descriptor.estimated_cost_eur,
-            prompt=req.prompt,
-            aspect_ratio=req.aspect_ratio,
-            effective_aspect_ratio=effective_ratio,
-            aspect_ratio_note=ratio_note,
-            source_image_url=source_preview,
-            parameters=req.parameters,
-            tool_params=req.tool_params,
-            created_at=utc_now_iso(),
-            position=pos,
-        )
+        model_id = adapter.descriptor.id
+        model_name = adapter.descriptor.name
+        provider = adapter.descriptor.provider
+        cost_tier = adapter.descriptor.cost_tier
+        estimated_cost_eur = adapter.descriptor.estimated_cost_eur
+
+    draft = GenerationNode(
+        id=node_id,
+        session_id=session.id,
+        parent_node_id=effective_parent_id,
+        step_index=step_idx,
+        label=_default_step_label(step_idx, req.operation),
+        operation=req.operation,
+        status=node_status,
+        model_id=model_id,
+        model_name=model_name,
+        provider=provider,
+        cost_tier=cost_tier,
+        estimated_cost_eur=estimated_cost_eur,
+        prompt=req.prompt,
+        aspect_ratio=req.aspect_ratio,
+        effective_aspect_ratio=effective_ratio,
+        aspect_ratio_note=ratio_note,
+        source_image_url=source_preview,
+        image_url=image_url,
+        mask_url=req.mask_url if is_utility else None,
+        width=width,
+        height=height,
+        parameters=req.parameters,
+        tool_params=req.tool_params,
+        created_at=utc_now_iso(),
+        position=pos,
+    )
 
     session.nodes.append(draft)
     session_storage.ensure_edge(
@@ -278,13 +418,8 @@ async def create_draft_node(session_id: str, req: DraftNodeCreateRequest) -> Gen
 async def update_node(
     session_id: str, node_id: str, req: DraftNodeUpdateRequest
 ) -> GenerationResponse:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-
-    node = next((n for n in session.nodes if n.id == node_id), None)
-    if not node:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
+    session = _get_session_or_404(session_id)
+    node = _get_node_or_404(session, node_id)
 
     if req.model_id is not None and node.operation not in UTILITY_OPERATIONS:
         try:
@@ -301,16 +436,15 @@ async def update_node(
         old_default_prefix = f"Step {node.step_index} •"
         node.operation = req.operation
         if node.label.startswith(old_default_prefix):
-            node.label = f"Step {node.step_index} • {_operation_title(req.operation)}"
+            node.label = _default_step_label(node.step_index, req.operation)
+
     if req.label is not None:
         cleaned_label = req.label.strip()
-        node.label = (
-            cleaned_label
-            if cleaned_label
-            else f"Step {node.step_index} • {_operation_title(node.operation)}"
-        )
+        node.label = cleaned_label or _default_step_label(node.step_index, node.operation)
+
     if req.is_favorite is not None:
         node.is_favorite = req.is_favorite
+
     if req.prompt is not None:
         node.prompt = req.prompt
         if node.operation == "text":
@@ -321,12 +455,8 @@ async def update_node(
             }
             for downstream in session.nodes:
                 if downstream.id in downstream_ids:
-                    downstream.prompt = req.prompt
-                    if downstream.operation == "add_text_styled":
-                        downstream.tool_params = {
-                            **(downstream.tool_params or {}),
-                            "text": req.prompt,
-                        }
+                    _apply_text_prompt_to_node(downstream, req.prompt)
+
     if req.aspect_ratio is not None:
         node.aspect_ratio = req.aspect_ratio
         if node.operation not in UTILITY_OPERATIONS:
@@ -336,6 +466,7 @@ async def update_node(
             node.aspect_ratio_note = note
         else:
             node.effective_aspect_ratio = req.aspect_ratio
+
     if req.source_image_url is not None:
         node.source_image_url = req.source_image_url
     if req.mask_url is not None:
@@ -361,10 +492,7 @@ async def update_node(
 
 @router.delete("/sessions/{session_id}/nodes/{node_id}", response_model=SessionGraph)
 async def delete_node(session_id: str, node_id: str) -> SessionGraph:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-
+    session = _get_session_or_404(session_id)
     session.nodes = [n for n in session.nodes if n.id != node_id]
     session.edges = [
         e for e in session.edges if e.source != node_id and e.target != node_id
@@ -405,11 +533,7 @@ async def generate_image(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     session = session_storage.get_or_create_session(req.session_id)
-    existing_node = (
-        next((n for n in session.nodes if n.id == req.node_id), None)
-        if req.node_id
-        else None
-    )
+    existing_node = _find_node(session, req.node_id)
 
     # For existing canvas nodes, prefer the active wired non-text incoming edge as source of truth
     effective_parent_id = req.parent_node_id
@@ -423,7 +547,7 @@ async def generate_image(
                 if e.target == existing_node.id
                 and e.source in node_by_id
                 and node_by_id[e.source].operation != "text"
-                and e.target_handle in (None, "image", "input", "image_1")
+                and e.target_handle in PRIMARY_IMAGE_HANDLES
             ),
             None,
         )
@@ -440,7 +564,7 @@ async def generate_image(
         )
         if wired_image_edge:
             effective_parent_id = wired_image_edge.source
-        elif not wired_image_edge and existing_node.parent_node_id is None and not req.source_image_url:
+        elif existing_node.parent_node_id is None and not req.source_image_url:
             effective_parent_id = None
 
         if wired_text_edge:
@@ -449,12 +573,7 @@ async def generate_image(
                 effective_prompt = text_node.prompt.strip()
 
     req_for_adapter = req.model_copy(update={"prompt": effective_prompt})
-
-    parent_node = (
-        next((n for n in session.nodes if n.id == effective_parent_id), None)
-        if effective_parent_id
-        else None
-    )
+    parent_node = _find_node(session, effective_parent_id)
 
     resolved_source_for_fal = session_storage.resolve_source_image_for_fal(
         req.source_image_url, parent_node
@@ -472,7 +591,7 @@ async def generate_image(
         target_node = existing_node
         target_node.parent_node_id = effective_parent_id
         if target_node.label.startswith(f"Step {target_node.step_index} •"):
-            target_node.label = f"Step {target_node.step_index} • {_operation_title(req.operation)}"
+            target_node.label = _default_step_label(target_node.step_index, req.operation)
         target_node.operation = req.operation
         target_node.model_id = adapter.descriptor.id
         target_node.model_name = adapter.descriptor.name
@@ -491,14 +610,13 @@ async def generate_image(
             target_node.position = req.position
     else:
         step_idx = session_storage.allocate_step_index(session)
-        node_id = f"node_{uuid.uuid4().hex[:10]}"
         pos = req.position or session_storage.compute_next_position(session, req.parent_node_id)
         target_node = GenerationNode(
-            id=node_id,
+            id=_new_node_id(),
             session_id=session.id,
             parent_node_id=req.parent_node_id,
             step_index=step_idx,
-            label=f"Step {step_idx} • {_operation_title(req.operation)}",
+            label=_default_step_label(step_idx, req.operation),
             operation=req.operation,
             status="running",
             model_id=adapter.descriptor.id,
@@ -551,24 +669,10 @@ async def generate_image(
         target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
         session_storage.save_session(session)
 
-        cost_tracker.record_generation(
-            timestamp=target_node.created_at,
-            session_id=session.id,
-            node_id=target_node.id,
-            model_id=target_node.model_id,
-            model_name=target_node.model_name,
-            cost_tier=target_node.cost_tier,
-            estimated_cost_eur=target_node.estimated_cost_eur,
-            duration_ms=target_node.duration_ms,
-            aspect_ratio=target_node.effective_aspect_ratio,
-        )
-
+        _record_completed_generation(session.id, target_node)
         return GenerationResponse(node=target_node, session=session)
     except Exception as exc:
-        target_node.status = "error"
-        target_node.error_message = str(exc)
-        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
-        session_storage.save_session(session)
+        _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Model generation failed ({adapter.descriptor.name}): {exc}",
@@ -579,11 +683,10 @@ async def generate_image(
 
 @router.post("/sessions/{session_id}/edges", response_model=SessionGraph)
 async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGraph:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-    source_node = next((n for n in session.nodes if n.id == req.source), None)
-    target_node = next((n for n in session.nodes if n.id == req.target), None)
+    session = _get_session_or_404(session_id)
+    source_node = _find_node(session, req.source)
+    target_node = _find_node(session, req.target)
+
     if source_node and target_node:
         if source_node.operation == "text" and req.target_handle not in (None, "text"):
             raise HTTPException(
@@ -604,47 +707,38 @@ async def connect_edges(session_id: str, req: EdgeConnectRequest) -> SessionGrap
         source_handle=req.source_handle,
         target_handle=req.target_handle,
     )
-    is_primary_image_handle = req.target_handle in (None, "input", "image", "image_1", "base_image")
-    if (
-        target_node
-        and source_node
-        and source_node.operation != "text"
-        and is_primary_image_handle
-    ):
-        input_changed = target_node.parent_node_id != req.source
-        target_node.parent_node_id = req.source
-        if source_node.image_url:
-            target_node.source_image_url = source_node.image_url
-        if input_changed and target_node.operation in ("edit", "variation", "remove_bg", "upscale"):
-            target_node.status = "draft"
-            target_node.image_url = None
-            target_node.remote_image_url = None
-            target_node.mask_url = None
-    elif (
-        target_node
-        and source_node
-        and source_node.operation == "text"
-        and req.target_handle == "text"
-    ):
-        target_node.prompt = source_node.prompt
-        if target_node.operation == "add_text_styled":
-            target_node.tool_params = {**(target_node.tool_params or {}), "text": source_node.prompt}
+
+    if target_node and source_node:
+        is_primary_image_handle = req.target_handle in PRIMARY_IMAGE_HANDLES
+        if source_node.operation != "text" and is_primary_image_handle:
+            input_changed = target_node.parent_node_id != req.source
+            target_node.parent_node_id = req.source
+            if source_node.image_url:
+                target_node.source_image_url = source_node.image_url
+            if input_changed and target_node.operation in ("edit", "variation", "remove_bg", "upscale"):
+                target_node.status = "draft"
+                target_node.image_url = None
+                target_node.remote_image_url = None
+                target_node.mask_url = None
+        elif source_node.operation == "text" and req.target_handle == "text":
+            _apply_text_prompt_to_node(target_node, source_node.prompt)
+
     return session_storage.save_session(session)
 
 
 @router.delete("/sessions/{session_id}/edges/{edge_id}", response_model=SessionGraph)
 async def disconnect_edge(session_id: str, edge_id: str) -> SessionGraph:
-    session = session_storage.get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    session = _get_session_or_404(session_id)
     removed_edges = [e for e in session.edges if e.id == edge_id]
     session.edges = [e for e in session.edges if e.id != edge_id]
+
     for rem in removed_edges:
-        target_node = next((n for n in session.nodes if n.id == rem.target), None)
-        is_image_handle = rem.target_handle in (None, "input", "image", "image_1", "base_image")
+        target_node = _find_node(session, rem.target)
+        is_image_handle = rem.target_handle in PRIMARY_IMAGE_HANDLES
         if target_node and is_image_handle and target_node.parent_node_id == rem.source:
             target_node.parent_node_id = None
             target_node.source_image_url = None
+
     return session_storage.save_session(session)
 
 
@@ -653,10 +747,6 @@ async def tool_remove_background(
     req: RemoveBgRequest,
     api_key: str = Depends(resolve_fal_key),
 ) -> GenerationResponse:
-    session = session_storage.get_session(req.session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-
     model_id = req.model_id or DEFAULT_REMOVE_BG_MODEL
     model_spec = REMOVE_BG_MODELS.get(model_id)
     if not model_spec:
@@ -665,65 +755,22 @@ async def tool_remove_background(
             detail=f"Unsupported background removal model '{model_id}'.",
         )
 
-    source_node = next((n for n in session.nodes if n.id == req.source_node_id), None)
-    if not source_node or not source_node.image_url:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Source node must have a completed image.",
-        )
-
-    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(None, source_node)
-    if not resolved_source_for_fal:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not resolve source image for background removal.",
-        )
-
-    existing_node = (
-        next((n for n in session.nodes if n.id == req.node_id), None)
-        if req.node_id
-        else None
+    session, source_node, resolved_source_for_fal = _resolve_tool_source(
+        req.session_id, req.source_node_id, "background removal"
     )
-    if existing_node:
-        target_node = existing_node
-        target_node.parent_node_id = source_node.id
-        target_node.source_image_url = source_node.image_url
-        target_node.model_id = model_id
-        target_node.model_name = model_spec["name"]
-        target_node.provider = "fal.ai"
-        target_node.cost_tier = "budget" if model_spec["cost_eur"] <= 0.005 else "studio"
-        target_node.estimated_cost_eur = float(model_spec["cost_eur"])
-        target_node.status = "running"
-        target_node.error_message = None
-    else:
-        step_idx = session_storage.allocate_step_index(session)
-        node_id = f"node_{uuid.uuid4().hex[:10]}"
-        pos = req.position or session_storage.compute_next_position(session, source_node.id)
-        target_node = GenerationNode(
-            id=node_id,
-            session_id=session.id,
-            parent_node_id=source_node.id,
-            step_index=step_idx,
-            label=f"Step {step_idx} • Remove Background",
-            operation="remove_bg",
-            status="running",
-            model_id=model_id,
-            model_name=model_spec["name"],
-            provider="fal.ai",
-            cost_tier="budget" if model_spec["cost_eur"] <= 0.005 else "studio",
-            estimated_cost_eur=float(model_spec["cost_eur"]),
-            prompt="Salient background extraction",
-            aspect_ratio=source_node.aspect_ratio,
-            effective_aspect_ratio=source_node.effective_aspect_ratio,
-            source_image_url=source_node.image_url,
-            created_at=utc_now_iso(),
-            position=pos,
-        )
-        session.nodes.append(target_node)
-
-    session_storage.ensure_edge(session, source_node.id, target_node.id, "remove_bg")
-    session.selected_node_id = target_node.id
-    session_storage.save_session(session)
+    cost_tier: CostTier = "budget" if model_spec["cost_eur"] <= 0.005 else "studio"
+    target_node = _prepare_tool_target_node(
+        session=session,
+        source_node=source_node,
+        existing_node_id=req.node_id,
+        position=req.position,
+        operation="remove_bg",
+        model_id=model_id,
+        model_name=model_spec["name"],
+        cost_tier=cost_tier,
+        estimated_cost_eur=float(model_spec["cost_eur"]),
+        prompt="Salient background extraction",
+    )
 
     start_ts = time.perf_counter()
     ACTIVE_RUNNING_NODES.add(target_node.id)
@@ -743,24 +790,10 @@ async def tool_remove_background(
         target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
         session_storage.save_session(session)
 
-        cost_tracker.record_generation(
-            timestamp=target_node.created_at,
-            session_id=session.id,
-            node_id=target_node.id,
-            model_id=target_node.model_id,
-            model_name=target_node.model_name,
-            cost_tier=target_node.cost_tier,
-            estimated_cost_eur=target_node.estimated_cost_eur,
-            duration_ms=target_node.duration_ms,
-            aspect_ratio=target_node.effective_aspect_ratio,
-        )
-
+        _record_completed_generation(session.id, target_node)
         return GenerationResponse(node=target_node, session=session)
     except Exception as exc:
-        target_node.status = "error"
-        target_node.error_message = str(exc)
-        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
-        session_storage.save_session(session)
+        _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Background removal failed: {exc}",
@@ -774,10 +807,6 @@ async def tool_upscale_image(
     req: UpscaleRequest,
     api_key: str = Depends(resolve_fal_key),
 ) -> GenerationResponse:
-    session = session_storage.get_session(req.session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-
     model_id = req.model_id or DEFAULT_UPSCALE_MODEL
     model_spec = UPSCALE_MODELS.get(model_id)
     if not model_spec:
@@ -786,67 +815,24 @@ async def tool_upscale_image(
             detail=f"Unsupported upscale model '{model_id}'.",
         )
 
-    source_node = next((n for n in session.nodes if n.id == req.source_node_id), None)
-    if not source_node or not source_node.image_url:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Source node must have a completed image.",
-        )
-
-    resolved_source_for_fal = session_storage.resolve_source_image_for_fal(None, source_node)
-    if not resolved_source_for_fal:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not resolve source image for upscaling.",
-        )
-
+    session, source_node, resolved_source_for_fal = _resolve_tool_source(
+        req.session_id, req.source_node_id, "upscaling"
+    )
+    assert source_node.image_url is not None
     source_bytes = await session_storage.load_image_bytes(source_node.image_url)
 
-    existing_node = (
-        next((n for n in session.nodes if n.id == req.node_id), None)
-        if req.node_id
-        else None
+    target_node = _prepare_tool_target_node(
+        session=session,
+        source_node=source_node,
+        existing_node_id=req.node_id,
+        position=req.position,
+        operation="upscale",
+        model_id=model_id,
+        model_name=model_spec["name"],
+        cost_tier=model_spec["tier"],
+        estimated_cost_eur=float(model_spec["cost_eur"]),
+        prompt=f"Upscale to {req.target_width}x{req.target_height}",
     )
-    if existing_node:
-        target_node = existing_node
-        target_node.parent_node_id = source_node.id
-        target_node.source_image_url = source_node.image_url
-        target_node.model_id = model_id
-        target_node.model_name = model_spec["name"]
-        target_node.provider = "fal.ai"
-        target_node.cost_tier = model_spec["tier"]
-        target_node.estimated_cost_eur = float(model_spec["cost_eur"])
-        target_node.status = "running"
-        target_node.error_message = None
-    else:
-        step_idx = session_storage.allocate_step_index(session)
-        node_id = f"node_{uuid.uuid4().hex[:10]}"
-        pos = req.position or session_storage.compute_next_position(session, source_node.id)
-        target_node = GenerationNode(
-            id=node_id,
-            session_id=session.id,
-            parent_node_id=source_node.id,
-            step_index=step_idx,
-            label=f"Step {step_idx} • Upscale Image",
-            operation="upscale",
-            status="running",
-            model_id=model_id,
-            model_name=model_spec["name"],
-            provider="fal.ai",
-            cost_tier=model_spec["tier"],
-            estimated_cost_eur=float(model_spec["cost_eur"]),
-            prompt=f"Upscale to {req.target_width}x{req.target_height}",
-            aspect_ratio=source_node.aspect_ratio,
-            effective_aspect_ratio=source_node.effective_aspect_ratio,
-            source_image_url=source_node.image_url,
-            created_at=utc_now_iso(),
-            position=pos,
-        )
-        session.nodes.append(target_node)
-
-    session_storage.ensure_edge(session, source_node.id, target_node.id, "upscale")
-    session.selected_node_id = target_node.id
-    session_storage.save_session(session)
 
     start_ts = time.perf_counter()
     ACTIVE_RUNNING_NODES.add(target_node.id)
@@ -878,61 +864,19 @@ async def tool_upscale_image(
         target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
         session_storage.save_session(session)
 
-        cost_tracker.record_generation(
-            timestamp=target_node.created_at,
-            session_id=session.id,
-            node_id=target_node.id,
-            model_id=target_node.model_id,
-            model_name=target_node.model_name,
-            cost_tier=target_node.cost_tier,
-            estimated_cost_eur=target_node.estimated_cost_eur,
-            duration_ms=target_node.duration_ms,
-            aspect_ratio=target_node.effective_aspect_ratio,
-        )
-
+        _record_completed_generation(session.id, target_node)
         return GenerationResponse(node=target_node, session=session)
     except ValueError as exc:
-        target_node.status = "error"
-        target_node.error_message = str(exc)
-        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
-        session_storage.save_session(session)
+        _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        target_node.status = "error"
-        target_node.error_message = str(exc)
-        target_node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
-        session_storage.save_session(session)
+        _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Image upscale failed: {exc}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)
-
-
-@router.post("/tools/bake-image", response_model=GenerationResponse)
-async def tool_bake_image(req: BakeImageRequest) -> GenerationResponse:
-    session = session_storage.get_session(req.session_id)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-    node = next((n for n in session.nodes if n.id == req.node_id), None)
-    if not node:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
-    try:
-        img_url, width, height = session_storage.save_data_url_to_asset(
-            req.image_data_url, node.id
-        )
-        node.image_url = img_url
-        node.width = width
-        node.height = height
-        node.status = "completed"
-        session_storage.save_session(session)
-        return GenerationResponse(node=node, session=session)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to bake image: {exc}",
-        ) from exc

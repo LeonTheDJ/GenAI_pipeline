@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, KeyRound, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { studioApi } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
+import { formatKeyStatusDetailLabel } from '../../types/studio';
+import { useEscapeKey } from '../ui/useEscapeKey';
 
 export function ApiKeyModal() {
   const isOpen = useStudioStore((s) => s.isApiKeyModalOpen);
@@ -21,14 +23,8 @@ export function ApiKeyModal() {
     }
   }, [isOpen, customApiKey]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, setOpen]);
+  const handleClose = useCallback(() => setOpen(false), [setOpen]);
+  useEscapeKey(isOpen, handleClose);
 
   if (!isOpen) return null;
 
@@ -97,11 +93,7 @@ export function ApiKeyModal() {
                     keyStatus?.configured ? 'bg-brand-petrol' : 'bg-amber-500'
                   }`}
                 />
-                {keyStatus?.configured
-                  ? keyStatus.source === 'ui_override'
-                    ? `Custom UI Override (${keyStatus.masked_preview ?? ''})`
-                    : `Default .env Key (${keyStatus.masked_preview ?? ''})`
-                  : 'No API Key Configured'}
+                {formatKeyStatusDetailLabel(keyStatus)}
               </span>
             </div>
             <p className="mt-1 text-xs text-brand-muted">

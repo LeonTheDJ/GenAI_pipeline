@@ -176,7 +176,7 @@ function BlendImagesNodeView({ record, isSelected }: CanvasNodeViewProps) {
           </div>
 
           {maskUrl ? (
-            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-ink">
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-white">
               <input
                 type="checkbox"
                 checked={Boolean(blendParams.invertMask)}

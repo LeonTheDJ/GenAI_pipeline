@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
-export interface ColorPickerFieldProps {
+interface ColorPickerFieldProps {
   value: string;
   onChange: (nextColor: string) => void;
   label?: string;
   compact?: boolean;
   title?: string;
-  /** Minimum interval (ms) between upstream onChange emissions while dragging. */
-  throttleMs?: number;
 }
 
-const DEFAULT_THROTTLE_MS = 150;
+const THROTTLE_MS = 150;
 
 export function ColorPickerField({
   value,
@@ -18,7 +16,6 @@ export function ColorPickerField({
   label,
   compact = false,
   title,
-  throttleMs = DEFAULT_THROTTLE_MS,
 }: ColorPickerFieldProps) {
   const [localColor, setLocalColor] = useState(value);
   const lastEmitTimeRef = useRef(0);
@@ -57,7 +54,7 @@ export function ColorPickerField({
 
     const now = Date.now();
     const elapsed = now - lastEmitTimeRef.current;
-    if (elapsed >= throttleMs) {
+    if (elapsed >= THROTTLE_MS) {
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -72,7 +69,7 @@ export function ColorPickerField({
     if (timerRef.current === null) {
       timerRef.current = setTimeout(() => {
         flushPending();
-      }, throttleMs - elapsed);
+      }, THROTTLE_MS - elapsed);
     }
   }
 

@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { RemoveBgIcon } from '../../components/icons/StudioIcons';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { RemoveBgModelId } from '../../types/studio';
+import {
+  REMOVE_BG_MODELS,
+  resolveRemoveBgModel,
+  type RemoveBgModelId,
+} from '../../types/studio';
 import { BaseCanvasNode, type CanvasNodeViewProps, type PortSpec } from '../baseNode';
 import { useResolvedNodeInputs } from '../useResolvedNodeInputs';
 
@@ -16,16 +20,6 @@ const OUTPUT_PORTS: readonly PortSpec[] = [
   { id: 'mask', label: 'mask', dataType: 'mask', tone: 'mask' },
 ];
 
-function resolveInitialRemBgModel(rawModelId: string): RemoveBgModelId {
-  if (
-    rawModelId === 'fal-ai/birefnet/v2' ||
-    rawModelId === 'fal-ai/bria/background/remove'
-  ) {
-    return rawModelId;
-  }
-  return 'fal-ai/birefnet';
-}
-
 function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
   const generatingNodeIds = useStudioStore((s) => s.generatingNodeIds);
@@ -34,16 +28,16 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const [showMaskPreview, setShowMaskPreview] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [remBgModel, setRemBgModel] = useState<RemoveBgModelId>(() =>
-    resolveInitialRemBgModel(record.model_id),
+    resolveRemoveBgModel(record.model_id),
   );
+
+  useEffect(() => {
+    setRemBgModel(resolveRemoveBgModel(record.model_id));
+  }, [record.model_id]);
 
   const isRunning = record.status === 'running' || generatingNodeIds.includes(record.id);
   const subtitle = `${record.model_name || 'BiRefNet'} • ~${record.estimated_cost_eur.toFixed(3)}€`;
-
-  let previewUrl = record.image_url;
-  if (showMaskPreview && record.mask_url) {
-    previewUrl = record.mask_url;
-  }
+  const previewUrl = showMaskPreview && record.mask_url ? record.mask_url : record.image_url;
 
   return (
     <NodeShell.Root record={record} isSelected={isSelected}>
@@ -85,9 +79,11 @@ function RemoveBgNodeView({ record, isSelected }: CanvasNodeViewProps) {
               onChange={(e) => setRemBgModel(e.target.value as RemoveBgModelId)}
               className="nodrag w-full rounded border border-brand-border bg-white px-2 py-1 text-[11px] font-semibold text-brand-ink"
             >
-              <option value="fal-ai/birefnet">BiRefNet Fast (~0.001€)</option>
-              <option value="fal-ai/birefnet/v2">BiRefNet v2 Fine Edges (~0.002€)</option>
-              <option value="fal-ai/bria/background/remove">Bria Commercial (~0.018€)</option>
+              {REMOVE_BG_MODELS.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.optionLabel}
+                </option>
+              ))}
             </select>
           ) : null}
 

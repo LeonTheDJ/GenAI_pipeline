@@ -196,18 +196,6 @@ def test_iterative_upload_to_img2img_and_draft_node_execution(
     assert captured_arguments[-1]["arguments"]["seed"] == 42
 
 
-def test_copilot_extension_seam_is_disabled_in_v1(test_client: TestClient):
-    cfg = test_client.get("/api/config").json()
-    assert cfg["copilot_enabled"] is False
-
-    resp = test_client.post(
-        "/api/copilot/enhance",
-        json={"brief": "Organic oat milk launch", "target_model_id": "flux-schnell"},
-    )
-    assert resp.status_code == 501
-
-
-
 def test_single_input_replacement_and_two_input_blend_rules(test_client: TestClient):
     session = test_client.post("/api/sessions", json={"name": "Wiring Rules Test"}).json()
     sid = session["id"]

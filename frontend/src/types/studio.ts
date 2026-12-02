@@ -79,6 +79,45 @@ export type RemoveBgModelId =
   | 'fal-ai/birefnet/v2'
   | 'fal-ai/bria/background/remove';
 
+interface RemoveBgModelSpec {
+  id: RemoveBgModelId;
+  name: string;
+  costLabel: string;
+  optionLabel: string;
+  displayLabel: string;
+}
+
+export const DEFAULT_REMOVE_BG_MODEL: RemoveBgModelId = 'fal-ai/birefnet';
+
+export const REMOVE_BG_MODELS: readonly RemoveBgModelSpec[] = [
+  {
+    id: 'fal-ai/birefnet',
+    name: 'BiRefNet (Fast)',
+    costLabel: '~0.001€',
+    optionLabel: 'BiRefNet Fast (~0.001€)',
+    displayLabel: 'BiRefNet (Fast) • ~0.001€',
+  },
+  {
+    id: 'fal-ai/birefnet/v2',
+    name: 'BiRefNet v2 (Fine Edges)',
+    costLabel: '~0.002€',
+    optionLabel: 'BiRefNet v2 Fine Edges (~0.002€)',
+    displayLabel: 'BiRefNet v2 (Fine Edges) • ~0.002€',
+  },
+  {
+    id: 'fal-ai/bria/background/remove',
+    name: 'Bria Commercial Cutout',
+    costLabel: '~0.018€',
+    optionLabel: 'Bria Commercial (~0.018€)',
+    displayLabel: 'Bria Commercial Cutout • ~0.018€',
+  },
+];
+
+export function resolveRemoveBgModel(rawModelId?: string | null): RemoveBgModelId {
+  const matched = REMOVE_BG_MODELS.find((m) => m.id === rawModelId);
+  return matched ? matched.id : DEFAULT_REMOVE_BG_MODEL;
+}
+
 export type UpscaleModelId =
   | 'fal-ai/esrgan'
   | 'fal-ai/aura-sr'
@@ -93,7 +132,7 @@ export const UPSCALE_QUALITY_MODELS: Record<UpscaleQuality, UpscaleModelId> = {
   high: 'fal-ai/seedvr/upscale/image',
 };
 
-export interface UpscaleModelSpec {
+interface UpscaleModelSpec {
   id: UpscaleModelId;
   name: string;
   costLabel: string;
@@ -131,6 +170,11 @@ export function resolveUpscaleQuality(modelId: string): UpscaleQuality | 'custom
   if (modelId === UPSCALE_QUALITY_MODELS.medium) return 'medium';
   if (modelId === UPSCALE_QUALITY_MODELS.high) return 'high';
   return 'custom';
+}
+
+export function resolveUpscaleModel(rawModelId?: string | null): UpscaleModelId {
+  const matched = UPSCALE_MODELS.find((m) => m.id === rawModelId);
+  return matched ? matched.id : UPSCALE_QUALITY_MODELS.medium;
 }
 
 export interface BlurParams {
@@ -180,7 +224,7 @@ export interface BlendParams {
   invertMask?: boolean;
 }
 
-export interface ParameterOption {
+interface ParameterOption {
   value: string;
   label: string;
 }
@@ -304,6 +348,27 @@ export interface KeyStatusResponse {
   video_endpoints_blocked: boolean;
 }
 
+export function formatKeyStatusPillLabel(keyStatus: KeyStatusResponse | null): string {
+  if (!keyStatus?.configured) {
+    return 'Configure API Key';
+  }
+  if (keyStatus.source === 'ui_override') {
+    return 'API Key Ready (Custom)';
+  }
+  return 'API Key Configured';
+}
+
+export function formatKeyStatusDetailLabel(keyStatus: KeyStatusResponse | null): string {
+  if (!keyStatus?.configured) {
+    return 'No API Key Configured';
+  }
+  const preview = keyStatus.masked_preview ?? '';
+  if (keyStatus.source === 'ui_override') {
+    return `Custom UI Override (${preview})`;
+  }
+  return `Default .env Key (${preview})`;
+}
+
 export interface UnifiedGenerationRequest {
   session_id?: string | null;
   node_id?: string | null;
@@ -323,7 +388,7 @@ export interface GenerationResponse {
 }
 
 
-export interface CostLedgerEntry {
+interface CostLedgerEntry {
   timestamp: string;
   session_id: string;
   node_id: string;

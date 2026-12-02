@@ -145,12 +145,6 @@ class UpscaleRequest(BaseModel):
     position: Optional[NodePosition] = None
 
 
-class BakeImageRequest(BaseModel):
-    session_id: str
-    node_id: str
-    image_data_url: str
-
-
 class SessionGraph(BaseModel):
     id: str
     name: str

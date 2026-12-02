@@ -9,7 +9,7 @@ import {
   type RefineQuality,
 } from '../../types/studio';
 
-export interface RefineSelectionPatch {
+interface RefineSelectionPatch {
   modelId: string;
   parameters: AdvancedParametersInput;
 }

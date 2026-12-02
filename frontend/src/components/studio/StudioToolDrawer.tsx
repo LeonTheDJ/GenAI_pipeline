@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import type { GenerationNode } from '../../types/studio';
 import { AddTextStyledDrawerPanel } from './tools/AddTextStyledDrawerPanel';
 import { BlendDrawerPanel } from './tools/BlendDrawerPanel';
@@ -9,7 +8,7 @@ import { TransformDrawerPanel } from './tools/TransformDrawerPanel';
 import { UpscaleDrawerPanel } from './tools/UpscaleDrawerPanel';
 import { useStudioToolSession } from './tools/useStudioToolSession';
 
-export interface StudioToolDrawerProps {
+interface StudioToolDrawerProps {
   selectedNode: GenerationNode;
   onPreviewChange: (previewUrl: string | null) => void;
   onTriggerUpload: () => void;
@@ -21,13 +20,8 @@ export function StudioToolDrawer({
   onTriggerUpload,
 }: StudioToolDrawerProps) {
   const session = useStudioToolSession(selectedNode, onPreviewChange);
-  const { activeStudioTool } = session;
 
-  useEffect(() => {
-    onPreviewChange(null);
-  }, [activeStudioTool, selectedNode.id, onPreviewChange]);
-
-  switch (activeStudioTool) {
+  switch (session.activeStudioTool) {
     case 'color_correct':
       return <ColorCorrectDrawerPanel session={session} onPreviewChange={onPreviewChange} />;
     case 'blur':

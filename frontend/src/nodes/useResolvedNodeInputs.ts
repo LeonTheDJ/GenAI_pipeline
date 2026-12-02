@@ -1,7 +1,8 @@
+import { isPrimaryImageHandle } from '../store/helpers/graphMutations';
 import { useStudioStore } from '../store/useStudioStore';
 import type { GenerationNode, LineageEdge, SessionGraph } from '../types/studio';
 
-export interface ResolvedNodeInputs {
+interface ResolvedNodeInputs {
   incomingEdges: LineageEdge[];
   primaryUpstream: GenerationNode | null;
   primaryUrl: string | null;
@@ -11,15 +12,6 @@ export interface ResolvedNodeInputs {
   maskUrl: string | null;
   textUpstream: GenerationNode | null;
 }
-
-const PRIMARY_HANDLES: ReadonlyArray<string | null | undefined> = [
-  'input',
-  'image_1',
-  'image',
-  'base_image',
-  null,
-  undefined,
-];
 
 export function resolveNodeInputs(
   session: Pick<SessionGraph, 'nodes' | 'edges'> | null | undefined,
@@ -31,15 +23,15 @@ export function resolveNodeInputs(
   const incomingEdges = edges.filter((edge) => edge.target === record.id);
   const reversedEdges = [...incomingEdges].reverse();
 
-  const findNode = (id: string | null | undefined): GenerationNode | null => {
+  function findNode(id: string | null | undefined): GenerationNode | null {
     if (!id) return null;
     return nodes.find((n) => n.id === id) ?? null;
-  };
+  }
 
   const primaryEdge = reversedEdges.find((edge) => {
     const src = findNode(edge.source);
     if (src?.operation === 'text') return false;
-    return PRIMARY_HANDLES.includes(edge.target_handle);
+    return isPrimaryImageHandle(edge.target_handle);
   });
 
   const primaryUpstream =

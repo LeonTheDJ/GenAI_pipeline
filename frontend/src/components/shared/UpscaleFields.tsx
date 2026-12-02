@@ -9,9 +9,9 @@ import {
 } from '../../types/studio';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 
-export const MAX_UPSCALE_FACTOR = 4;
+const MAX_UPSCALE_FACTOR = 4;
 
-export interface UpscalePlan {
+interface UpscalePlan {
   inputWidth: number;
   inputHeight: number;
   requestedWidth: number;

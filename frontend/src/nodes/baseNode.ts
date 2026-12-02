@@ -1,8 +1,8 @@
 import type { ComponentType } from 'react';
 import type { GenerationNode, NodeOperation } from '../types/studio';
 
-export type PortDataType = 'image' | 'mask' | 'text';
-export type PortTone = 'default' | 'alt' | 'mask';
+type PortDataType = 'image' | 'mask' | 'text';
+type PortTone = 'default' | 'alt' | 'mask';
 
 export interface PortSpec {
   id: string;
@@ -16,7 +16,7 @@ export type CanvasNodeViewProps = {
   isSelected: boolean;
 };
 
-export interface NodeIconProps {
+interface NodeIconProps {
   size?: number | string;
   className?: string;
 }

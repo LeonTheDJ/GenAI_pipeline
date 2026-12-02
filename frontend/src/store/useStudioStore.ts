@@ -7,7 +7,7 @@ import { createSessionSlice } from './slices/sessionSlice';
 import { createWorkspaceSlice } from './slices/workspaceSlice';
 import type { StudioStore } from './types';
 
-export type { ComposerState, StudioStore } from './types';
+export type { StudioStore } from './types';
 
 export const useStudioStore = create<StudioStore>()((...args) => ({
   ...createWorkspaceSlice(...args),

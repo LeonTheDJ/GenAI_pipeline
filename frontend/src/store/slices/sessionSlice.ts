@@ -1,6 +1,5 @@
 import { studioApi } from '../../api/client';
-import { getNodeDefinition } from '../../nodes/registry';
-import type { StudioToolPanel } from '../../types/studio';
+import { resolveStudioToolForSession } from '../helpers/studioTool';
 import type { SessionSlice, StudioSliceCreator } from '../types';
 import { DEFAULT_COMPOSER } from './composerSlice';
 
@@ -42,18 +41,13 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
   selectNode: (nodeId) => {
     const session = get().activeSession;
     if (!session) return;
-    const clickedNode = nodeId ? session.nodes.find((n) => n.id === nodeId) : null;
-    const nextStudioTool: StudioToolPanel =
-      clickedNode && getNodeDefinition(clickedNode.operation).isStudioTool
-        ? (clickedNode.operation as StudioToolPanel)
-        : 'none';
     set({
       activeSession: { ...session, selected_node_id: nodeId },
-      activeStudioTool: nextStudioTool,
+      activeStudioTool: resolveStudioToolForSession(session, nodeId),
       studioToolForceNew: false,
     });
     if (nodeId) {
-      void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => {});
+      void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => { });
     }
   },
 });

@@ -1,7 +1,7 @@
 import { FlipHorizontal2, FlipVertical2 } from 'lucide-react';
 import { RangeSliderField } from '../ui/RangeSliderField';
 
-export interface TransformValues {
+interface TransformValues {
   scale: number;
   x: number;
   y: number;
@@ -10,14 +10,13 @@ export interface TransformValues {
   flipV?: boolean;
 }
 
-export interface TransformControlsGroupProps {
+interface TransformControlsGroupProps {
   values: TransformValues;
   onChange: (patch: Partial<TransformValues>) => void;
   offsetMode: 'px' | 'percent';
   scaleMin?: number;
   scaleMax?: number;
   compact?: boolean;
-  includeRotationAndFlip?: boolean;
 }
 
 export function TransformControlsGroup({
@@ -27,9 +26,11 @@ export function TransformControlsGroup({
   scaleMin = 0.2,
   scaleMax = 3.0,
   compact = false,
-  includeRotationAndFlip = true,
 }: TransformControlsGroupProps) {
   const spacingClass = compact ? 'space-y-1.5' : 'space-y-2.5';
+  const offsetLabelClass = compact
+    ? 'text-[10px] font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
+    : 'text-[11px] font-semibold text-brand-ink [.node-petrol-surface_&]:text-white';
 
   return (
     <div className={`nodrag nowheel ${spacingClass}`}>
@@ -48,15 +49,7 @@ export function TransformControlsGroup({
       {offsetMode === 'px' ? (
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label
-              className={
-                compact
-                  ? 'text-[10px] font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
-                  : 'text-[11px] font-semibold text-brand-ink [.node-petrol-surface_&]:text-white'
-              }
-            >
-              {compact ? 'Pos X' : 'Offset X (px)'}
-            </label>
+            <label className={offsetLabelClass}>{compact ? 'Pos X' : 'Offset X (px)'}</label>
             <input
               type="number"
               value={values.x}
@@ -68,15 +61,7 @@ export function TransformControlsGroup({
             />
           </div>
           <div>
-            <label
-              className={
-                compact
-                  ? 'text-[10px] font-bold text-brand-muted [.node-petrol-surface_&]:text-white/90'
-                  : 'text-[11px] font-semibold text-brand-ink [.node-petrol-surface_&]:text-white'
-              }
-            >
-              {compact ? 'Pos Y' : 'Offset Y (px)'}
-            </label>
+            <label className={offsetLabelClass}>{compact ? 'Pos Y' : 'Offset Y (px)'}</label>
             <input
               type="number"
               value={values.y}
@@ -111,47 +96,43 @@ export function TransformControlsGroup({
         </div>
       )}
 
-      {includeRotationAndFlip ? (
-        <>
-          <RangeSliderField
-            label="Rotation"
-            value={values.rotation ?? 0}
-            min={-180}
-            max={180}
-            valueDisplay={`${values.rotation ?? 0}°`}
-            badgeValue={!compact}
-            compact={compact}
-            onChange={(rotation) => onChange({ rotation })}
-          />
+      <RangeSliderField
+        label="Rotation"
+        value={values.rotation ?? 0}
+        min={-180}
+        max={180}
+        valueDisplay={`${values.rotation ?? 0}°`}
+        badgeValue={!compact}
+        compact={compact}
+        onChange={(rotation) => onChange({ rotation })}
+      />
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => onChange({ flipH: !values.flipH })}
-              className={`nodrag inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
-                values.flipH
-                  ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
-                  : 'border-brand-border bg-white text-brand-ink'
-              }`}
-            >
-              <FlipHorizontal2 className="h-3.5 w-3.5" />
-              <span>Flip H</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange({ flipV: !values.flipV })}
-              className={`nodrag inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
-                values.flipV
-                  ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
-                  : 'border-brand-border bg-white text-brand-ink'
-              }`}
-            >
-              <FlipVertical2 className="h-3.5 w-3.5" />
-              <span>Flip V</span>
-            </button>
-          </div>
-        </>
-      ) : null}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onChange({ flipH: !values.flipH })}
+          className={`nodrag inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
+            values.flipH
+              ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+              : 'border-brand-border bg-white text-brand-ink'
+          }`}
+        >
+          <FlipHorizontal2 className="h-3.5 w-3.5" />
+          <span>Flip H</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ flipV: !values.flipV })}
+          className={`nodrag inline-flex items-center justify-center gap-1 rounded-btn border py-1.5 text-[11px] font-bold ${
+            values.flipV
+              ? 'border-brand-petrol bg-brand-mint text-brand-petrol'
+              : 'border-brand-border bg-white text-brand-ink'
+          }`}
+        >
+          <FlipVertical2 className="h-3.5 w-3.5" />
+          <span>Flip V</span>
+        </button>
+      </div>
     </div>
   );
 }

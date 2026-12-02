@@ -10,11 +10,21 @@ import {
   applyLocalNodePatch,
   applyOptimisticConnect,
   applyOptimisticDisconnect,
+  buildTextPromptPatch,
 } from '../helpers/graphMutations';
 import type { CanvasGraphSlice, StudioSliceCreator } from '../types';
 
+function resolveDraftTargetHandle(
+  isTextParent: boolean,
+  parentNodeId: string | null | undefined,
+): string | undefined {
+  if (isTextParent) return 'text';
+  if (parentNodeId) return 'image';
+  return undefined;
+}
+
 export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set, get) => ({
-  addCanvasDraftNode: async (parentNodeId = null, presetMode) => {
+  addCanvasDraftNode: async (parentNodeId = null, presetMode, position = null) => {
     const { activeSession, models } = get();
     if (!activeSession) return;
 
@@ -38,12 +48,13 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
       const res = await studioApi.createDraftNode(activeSession.id, {
         parent_node_id: parentNodeId,
         source_handle: isTextParent ? 'text' : undefined,
-        target_handle: isTextParent ? 'text' : parentNodeId ? 'image' : undefined,
+        target_handle: resolveDraftTargetHandle(isTextParent, parentNodeId),
         model_id: modelId,
         operation,
         prompt: isTextParent ? parent.prompt : '',
         aspect_ratio: ((parent?.aspect_ratio as AspectRatio) || '4:5') as AspectRatio,
         parameters: {},
+        position,
       });
       get().recordHistorySnapshot();
       set({ activeSession: res.session, errorBanner: null });
@@ -128,14 +139,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
       const targetNode = updated.nodes.find((n) => n.id === targetId);
       if (sourceNode?.operation === 'text' && targetNode) {
         set({ activeSession: updated });
-        if (targetNode.operation === 'add_text_styled') {
-          get().updateLocalNodeData(targetId, {
-            prompt: sourceNode.prompt,
-            tool_params: { ...(targetNode.tool_params ?? {}), text: sourceNode.prompt },
-          });
-        } else {
-          get().updateLocalNodeData(targetId, { prompt: sourceNode.prompt });
-        }
+        get().updateLocalNodeData(targetId, buildTextPromptPatch(targetNode, sourceNode.prompt));
         await get().persistNodePatch(targetId);
       } else {
         set({ activeSession: updated });

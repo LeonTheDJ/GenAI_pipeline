@@ -38,10 +38,6 @@ function showDesktopSavedToast(filename: string): void {
   }, 2400);
 }
 
-export function isDesktopWebview(): boolean {
-  return Boolean(window.pywebview?.api?.save_image_to_downloads);
-}
-
 export async function triggerImageDownload(
   event: MouseEvent<HTMLAnchorElement>,
   source: string,

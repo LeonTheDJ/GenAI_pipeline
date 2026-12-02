@@ -24,12 +24,12 @@ export interface ComposerState {
   parameters: AdvancedParametersInput;
 }
 
-export type ModularOperation = Extract<
+type ModularOperation = Extract<
   NodeOperation,
   'text' | 'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'remove_bg' | 'upscale' | 'blend'
 >;
 
-export interface AddModularNodeOptions {
+interface AddModularNodeOptions {
   parentNodeId?: string | null;
   sourceHandle?: string | null;
   targetHandle?: string | null;
@@ -77,7 +77,6 @@ export interface WorkspaceSlice {
 
   initialize: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
-  refreshKeyStatus: () => Promise<void>;
   refreshBudget: () => Promise<void>;
   saveCustomApiKey: (key: string) => Promise<void>;
   setViewMode: (mode: ViewMode) => void;
@@ -104,17 +103,18 @@ export interface ComposerSlice {
   composer: ComposerState;
 
   updateComposer: (patch: Partial<ComposerState>) => void;
-  prepareIterationFromNode: (
-    parentNode: GenerationNode,
-    mode: 'edit' | 'variation' | 'restyle',
-  ) => void;
+  prepareIterationFromNode: (parentNode: GenerationNode) => void;
   clearParentIteration: () => void;
   submitStudioGeneration: () => Promise<void>;
   uploadReferenceFile: (file: File) => Promise<void>;
 }
 
 export interface CanvasGraphSlice {
-  addCanvasDraftNode: (parentNodeId?: string | null, presetMode?: OperationMode) => Promise<void>;
+  addCanvasDraftNode: (
+    parentNodeId?: string | null,
+    presetMode?: OperationMode,
+    position?: NodePosition | null,
+  ) => Promise<void>;
   addModularNode: (
     operation: ModularOperation,
     opts?: AddModularNodeOptions,

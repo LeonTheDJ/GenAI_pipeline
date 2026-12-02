@@ -1,7 +1,7 @@
 import type { GenerationNode } from '../../types/studio';
 import { TextPromptIcon } from '../icons/StudioIcons';
 
-export const PROMPT_STYLE_SUGGESTIONS: readonly string[] = [
+const PROMPT_STYLE_SUGGESTIONS: readonly string[] = [
   'Transform into a comic book illustration',
   'Restyle as an oil painting',
   'Restyle as a watercolor illustration',
@@ -9,7 +9,7 @@ export const PROMPT_STYLE_SUGGESTIONS: readonly string[] = [
   'Restyle as a clean 3D product render',
 ];
 
-export function formatPromptSuggestionLabel(chip: string): string {
+function formatPromptSuggestionLabel(chip: string): string {
   return chip
     .replace('Transform into a ', '')
     .replace('Restyle as an ', '')

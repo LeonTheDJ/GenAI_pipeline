@@ -1,7 +1,14 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { ArrowRight, Columns2, Download, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { triggerImageDownload } from '../../utils/downloadImage';
+import { useEscapeKey } from '../ui/useEscapeKey';
+
+function getComparisonGridClass(count: number): string {
+  if (count === 1) return 'grid-cols-1 max-w-xl mx-auto';
+  if (count === 2) return 'grid-cols-1 md:grid-cols-2';
+  return 'grid-cols-1 md:grid-cols-3';
+}
 
 export function CompareModal() {
   const isOpen = useStudioStore((s) => s.isCompareModalOpen);
@@ -11,14 +18,8 @@ export function CompareModal() {
   const toggleCompareNode = useStudioStore((s) => s.toggleCompareNode);
   const prepareIterationFromNode = useStudioStore((s) => s.prepareIterationFromNode);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, setOpen]);
+  const handleClose = useCallback(() => setOpen(false), [setOpen]);
+  useEscapeKey(isOpen, handleClose);
 
   if (!isOpen || !activeSession) return null;
 
@@ -92,15 +93,7 @@ export function CompareModal() {
               Generate at least two images in this session to compare them side-by-side.
             </div>
           ) : (
-            <div
-              className={`grid gap-5 ${
-                comparedNodes.length === 1
-                  ? 'grid-cols-1 max-w-xl mx-auto'
-                  : comparedNodes.length === 2
-                    ? 'grid-cols-1 md:grid-cols-2'
-                    : 'grid-cols-1 md:grid-cols-3'
-              }`}
-            >
+            <div className={`grid gap-5 ${getComparisonGridClass(comparedNodes.length)}`}>
               {comparedNodes.map((node) => (
                 <div
                   key={node.id}
@@ -171,7 +164,7 @@ export function CompareModal() {
                         type="button"
                         onClick={() => {
                           setOpen(false);
-                          prepareIterationFromNode(node, 'edit');
+                          prepareIterationFromNode(node);
                         }}
                         className="inline-flex items-center gap-1.5 rounded-btn bg-brand-cta px-3 py-1.5 font-bold text-white hover:bg-brand-ctaHover"
                       >

@@ -2,6 +2,7 @@ import io
 from typing import Any
 from fal_client import AsyncClient
 from PIL import Image
+from app.adapters.base import extract_fal_image_url
 from app.services.storage import session_storage
 
 REMOVE_BG_MODELS: dict[str, dict[str, Any]] = {
@@ -43,18 +44,7 @@ async def remove_background_fal(
     }
     client = AsyncClient(key=api_key)
     raw: dict[str, Any] = await client.subscribe(model_id, arguments=arguments)
-
-    image_obj = raw.get("image")
-    remote_url: str | None = None
-    if isinstance(image_obj, dict):
-        remote_url = image_obj.get("url")
-    elif isinstance(raw.get("images"), list) and raw["images"]:
-        first = raw["images"][0]
-        if isinstance(first, dict):
-            remote_url = first.get("url")
-
-    if not remote_url:
-        raise RuntimeError(f"Unexpected {model_id} response: {raw}")
+    remote_url = extract_fal_image_url(raw, model_id)
 
     cutout_raw = await session_storage.load_image_bytes(remote_url)
     cutout_img = Image.open(io.BytesIO(cutout_raw)).convert("RGBA")

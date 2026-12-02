@@ -6,8 +6,17 @@ import type {
 } from '../../types/studio';
 import type { UpdatableNodePatch } from '../types';
 
+const PRIMARY_IMAGE_HANDLES: ReadonlySet<string | null | undefined> = new Set([
+  'input',
+  'image',
+  'image_1',
+  'base_image',
+  null,
+  undefined,
+]);
+
 /** Normalizes handle aliases into canonical slot buckets for single-wire enforcement. */
-export function canonicalSlot(handle?: string | null): 'image_2' | 'mask' | 'text' | 'primary' {
+function canonicalSlot(handle?: string | null): 'image_2' | 'mask' | 'text' | 'primary' {
   if (handle === 'image_2' || handle === 'layer_image') return 'image_2';
   if (handle === 'mask') return 'mask';
   if (handle === 'text') return 'text';
@@ -15,7 +24,17 @@ export function canonicalSlot(handle?: string | null): 'image_2' | 'mask' | 'tex
 }
 
 export function isPrimaryImageHandle(handle?: string | null): boolean {
-  return handle === 'input' || handle === 'image' || handle === 'image_1';
+  return PRIMARY_IMAGE_HANDLES.has(handle);
+}
+
+export function buildTextPromptPatch(targetNode: GenerationNode, prompt: string): UpdatableNodePatch {
+  if (targetNode.operation === 'add_text_styled') {
+    return {
+      prompt,
+      tool_params: { ...(targetNode.tool_params ?? {}), text: prompt },
+    };
+  }
+  return { prompt };
 }
 
 export function applyOptimisticConnect(
@@ -72,9 +91,7 @@ export function applyOptimisticConnect(
 
 export function applyOptimisticDisconnect(session: SessionGraph, edgeId: string): SessionGraph {
   const removed = session.edges.find((e) => e.id === edgeId);
-  const isImageHandle =
-    removed &&
-    ['input', 'image', 'image_1', 'base_image', null, undefined].includes(removed.target_handle);
+  const isImageHandle = removed ? isPrimaryImageHandle(removed.target_handle) : false;
 
   return {
     ...session,
@@ -131,14 +148,7 @@ export function applyLocalNodePatch(
 
     if (isTextPromptUpdate && downstreamTextTargets.has(node.id)) {
       const nextPrompt = patch.prompt ?? node.prompt;
-      if (node.operation === 'add_text_styled') {
-        return {
-          ...node,
-          prompt: nextPrompt,
-          tool_params: { ...(node.tool_params ?? {}), text: nextPrompt },
-        };
-      }
-      return { ...node, prompt: nextPrompt };
+      return { ...node, ...buildTextPromptPatch(node, nextPrompt) };
     }
 
     return node;

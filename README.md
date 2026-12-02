@@ -1,6 +1,6 @@
 # GenAI Creative Studio
 
-A local-first web prototype for creative and marketing teams to generate, evaluate, compare, and iteratively refine campaign visuals across multiple `fal.ai` image generation models.
+A local-first web prototype for creative and marketing teams to generate, evaluate, compare, and iteratively refine campaign visuals across multiple `fal.ai` image generation models and modular post-processing tools.
 
 ---
 
@@ -8,24 +8,26 @@ A local-first web prototype for creative and marketing teams to generate, evalua
 
 ```text
 Frontend (React + TypeScript + Vite + @xyflow/react)
-   │  Shared Zustand Session DAG (Studio View <-> Node Canvas View)
+   │  Shared Zustand Session DAG (Studio View <-> Node Canvas View + Undo/Redo)
+   ├── Client-Side Modular Tools (0.00 EUR): Color Correct, Blur, Text Overlay, Transform, Blend
    ▼  REST JSON + Optional X-Fal-Key Runtime Override Header
 Backend API Layer (Python + FastAPI + Pydantic v2)
    ├── Key Resolver (UI X-Fal-Key Override -> .env FAL_KEY Fallback)
-   ├── Image-Only Model Registry & Budget Allowlist (Video Blocked)
+   ├── Image-Only Model Registry & Budget Allowlist (Video/3D Blocked)
    ├── Model Adapter Layer (Schema & Aspect-Ratio Normalization)
-   ├── Local Session & Asset Mirror (backend/data/sessions + assets)
-   └── CopilotServiceProtocol (Phase 2 Extension Seam, Disabled in v1)
+   ├── Persistent Cost Ledger (backend/data/cost_ledger.jsonl)
+   └── Local Session & Asset Mirror (backend/data/sessions + assets)
    ▼  fal_client.AsyncClient(key=...)
 GenAI Provider (fal.ai Serverless Queue API)
-   ├── Budget Test Tier (~0.001–0.003 EUR): NVIDIA Sana, SDXL-Lightning (T2I & Img2Img), FLUX.1 Schnell
-   └── Studio Pro Tier (~0.03–0.04 EUR): FLUX.1 Kontext [Pro], FLUX.1 Dev Img2Img, Recraft V3, Google Imagen 4
+   ├── Budget Test Tier (~0.001–0.015 EUR): NVIDIA Sana, SDXL-Lightning, FLUX.1 Schnell, FLUX.2 [turbo] Edit
+   ├── Studio Pro Tier (~0.04–0.14 EUR): FLUX.2 [pro] Edit, Recraft V3, Google Imagen 4, Nano Banana Pro (T2I & Edit)
+   └── AI Utility Endpoints: BiRefNet / Bria Background Removal & Real-ESRGAN / SeedVR2 / AuraSR / Clarity Upscale
 ```
 
 ### Dual-Mode Iterative UX Concept
 Every creative session is represented as a **Directed Acyclic Graph (DAG)** shared by two synchronized workspace views:
-1. **Studio View (Default for Marketing Users):** Guided prompt composer, plain-language model cards with transparent cost badges, aspect-ratio format presets (`1:1 Post`, `4:5 Feed`, `9:16 Story`, `16:9 Banner`), hero inspection stage, one-click iterative actions (*Refine Scene with Kontext*, *Budget Img2Img Variation*, *Restyle with Another Model*, *Compare Side-by-Side*, *Upload Reference*), and a chronological session history panel.
-2. **Node Canvas View (`@xyflow/react`):** Renders the exact same session as connected **Creative Cards** (rather than low-level technical spaghetti). Power users can expand **Advanced Parameters** (`seed`, `guidance_scale`, `strength`, `num_inference_steps`, `style_preset`, `negative_prompt`), drag from any output handle to branch new iterations, and compare multiple models side-by-side.
+1. **Studio View (Default for Marketing Users):** Guided prompt composer with plain-language quality presets and transparent cost badges, aspect-ratio format presets (`1:1 Post`, `4:5 Feed`, `3:4 Portrait`, `9:16 Story`, `16:9 Banner`), zoomable hero inspection stage with alpha-mask preview, one-click iterative actions (*Refine/Restyle*, *Remove Bg*, *Upscale*, *Color Correct*, *Blur*, *Add Text Styled*, *Transform*, *Blend Images*, *Compare Side-by-Side*, *Upload Reference*), and a chronological session history sidebar.
+2. **Node Canvas View (`@xyflow/react`):** Renders the exact same session as connected **Creative Cards** with typed image, mask, and text handles. Power users can expand **Advanced Parameters** (`seed`, `guidance_scale`, `strength`, `num_inference_steps`, `style_preset`, `negative_prompt`), wire reusable prompt/mask/layer nodes, branch new iterations by dragging from any output handle, and compare multiple outputs side-by-side.
 
 Detailed planning documents:
 - System Architecture: [architecture.md](planning/architecture.md)
@@ -40,10 +42,10 @@ Detailed planning documents:
 | :--- | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite, Tailwind CSS | Fast local startup, strict end-to-end typing, and clean responsive styling with bundled `Archivo` variable typography (`@fontsource-variable/archivo`) for offline reliability. |
 | **Graph Canvas** | `@xyflow/react` v12 + `@dagrejs/dagre` | Interactive lineage visualization, custom interactive node cards, mini-map, viewport controls, and automatic left-to-right tree layout. |
-| **State Management** | Zustand | Single shared store keeping Studio View, Node Canvas View, and Side-by-Side Comparison synchronized without state duplication. |
+| **State Management** | Zustand | Single shared store keeping Studio View, Node Canvas View, Undo/Redo history, and Side-by-Side Comparison synchronized without state duplication. |
 | **Backend** | Python 3.11+, FastAPI, Pydantic v2 | Native `async`/`await` concurrency, automatic OpenAPI docs (`http://localhost:8000/docs`), and declarative schema validation across heterogeneous model APIs. |
 | **GenAI SDK** | `fal-client` (`AsyncClient`) | Official async queue subscription client supporting per-request dynamic API keys (`AsyncClient(key=...)`) for runtime key switching. |
-| **Storage** | Local JSON + Static Image Mirror | Persists session graphs and mirrors generated/uploaded images into `backend/data/` so history survives restarts without requiring an external database. |
+| **Storage** | Local JSON + Static Image Mirror | Persists session graphs, cost ledger entries, and mirrored generated/uploaded images into `backend/data/` so history survives restarts without requiring an external database. |
 
 ---
 
@@ -55,22 +57,23 @@ Different `fal.ai` endpoints expect different sizing schemas (`image_size` prese
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **NVIDIA Sana** | NVIDIA | `fal-ai/sana` | `generate` | Maps canonical ratios (`4:5` -> `{1024, 1280}`), steps, CFG, negative prompt | Budget (~0.001 EUR/MP) |
 | **SDXL Lightning** | Stability / ByteDance | `fal-ai/fast-lightning-sdxl` | `generate` | Snaps `num_inference_steps` to valid distilled steps (`"1"`, `"2"`, `"4"`, `"8"`) | Budget (~0.0015 EUR/img) |
-| **SDXL Lightning Img2Img** | Stability / ByteDance | `fal-ai/fast-lightning-sdxl/image-to-image` | `variation`, `edit` | Converts local `/assets/*` images to inline base64 data URIs + `strength` (`0.10–0.95`) | Budget (~0.0015 EUR/img) |
 | **FLUX.1 Schnell** | Black Forest Labs | `fal-ai/flux/schnell` | `generate` | Maps canonical ratios to `image_size`, clamps steps (`1–12`) | Budget (~0.003 EUR/MP) |
-| **FLUX.1 Kontext [Pro]** | Black Forest Labs | `fal-ai/flux-pro/kontext` | `edit` | Instructional scene editing (`image_url` + edit instruction + `4:5` -> `3:4` fallback) | Studio (~0.04 EUR/img) |
-| **FLUX.1 Dev Img2Img** | Black Forest Labs | `fal-ai/flux/dev/image-to-image` | `variation`, `edit` | High-fidelity `image_url` transformation with `strength`, CFG, and step controls | Studio (~0.03 EUR/MP) |
+| **FLUX.2 [turbo] Edit** | Black Forest Labs | `fal-ai/flux-2/turbo/edit` | `edit`, `variation` | Distilled instructional image editing (`image_urls` + native `4:5` `image_size`) | Budget (~0.015 EUR/img) |
+| **FLUX.2 [pro] Edit** | Black Forest Labs | `fal-ai/flux-2-pro/edit` | `edit`, `variation` | High-fidelity instructional scene editing and restyling with native `4:5` support | Studio (~0.04 EUR/img) |
 | **Recraft V3** | Recraft | `fal-ai/recraft/v3/text-to-image` | `generate` | Exposes `style` (`realistic_image`, `digital_illustration`, `vector_illustration`), maps `4:5` -> `portrait_4_3` | Studio (~0.04 EUR/img) |
 | **Google Imagen 4** | Google | `fal-ai/imagen4/preview` | `generate` | Uses native `aspect_ratio` strings (`16:9`, `9:16`, `1:1`) with transparent `4:5` -> `3:4` fallback | Studio (~0.04 EUR/img) |
+| **Nano Banana Pro** | Google | `fal-ai/nano-banana-pro` | `generate` | Flagship Gemini 3 Pro Image generation with native `4:5` support and accurate typography | Studio (~0.14 EUR/img) |
+| **Nano Banana Pro Edit** | Google | `fal-ai/nano-banana-pro/edit` | `edit`, `variation` | Multimodal identity- and typography-preserving scene editing (`image_urls` + `aspect_ratio`) | Studio (~0.14 EUR/img) |
 
-**Budget Safety Guardrail:** `ModelRegistry` (`backend/app/adapters/registry.py`) strictly whitelists only the 8 image endpoints above and explicitly blocks video/3D endpoints.
+**Budget Safety Guardrail:** `ModelRegistry` (`backend/app/adapters/registry.py`) strictly whitelists only the 9 image endpoints above and explicitly blocks video/3D endpoints.
 
 ---
 
 ## Agentic Coding / AI Usage
 
-Developed using **Antigravity** (AI IDE & coding agent) paired with custom workspace skills (`skills/git-commit-version`, `skills/prompt-documentation-skill`, `skills/react-flow-canvas`, `skills/stride-threat-model`):
+Developed using **Antigravity** (AI IDE & coding agent) paired with custom workspace skills (`skills/fal-cost-monitor`, `skills/git-commit-version`, `skills/prompt-documentation-skill`, `skills/react-flow-canvas`, `skills/stride-threat-model`):
 - **AI-Assisted Work:** Wireframe mockup generation, FastAPI adapter boilerplate, Pydantic schemas, React/Tailwind/`@xyflow/react` component scaffolding, and mocked `pytest` unit tests.
-- **Human Decisions & Interventions:** Selecting the Dual-Mode Studio + Node Canvas progressive-disclosure concept for non-technical marketers, deferring the live LLM Brief Copilot to Phase 2 (preserving the 30 EUR budget while keeping the `CopilotServiceProtocol` seam), adding the ~0.001 EUR Budget Test model tier, refining visual design tokens (`#01605B` petrol, `#CBFCE9` mint, `#1D1D1B` rounded-square action buttons), and enforcing pre-commit secret/path/URL checks via `safe_commit.py`.
+- **Human Decisions & Interventions:** Selecting the Dual-Mode Studio + Node Canvas progressive-disclosure concept for non-technical marketers, focusing the architecture strictly on image generation and zero-spend client post-processing tools to preserve the 30 EUR API budget, adding the ~0.001 EUR Budget Test model tier, refining visual design tokens (`#01605B` petrol, `#CBFCE9` mint, `#1D1D1B` rounded-square action buttons), and enforcing pre-commit secret/path/URL checks via `safe_commit.py`.
 - Detailed reflection: [genAiUsage.md](documentation/genAiUsage.md)
 
 ---

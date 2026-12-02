@@ -13,7 +13,7 @@ import type {
 } from '../types/studio';
 
 const API_BASE = '';
-export const CUSTOM_KEY_STORAGE_KEY = 'genai_studio_custom_fal_key';
+const CUSTOM_KEY_STORAGE_KEY = 'genai_studio_custom_fal_key';
 
 export function getStoredCustomKey(): string {
   try {
@@ -157,7 +157,7 @@ export const studioApi = {
       node_positions?: Record<string, NodePosition>;
     },
   ): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}`, {
       method: 'PATCH',
       headers: buildHeaders(true),
       body: JSON.stringify(payload),
@@ -169,7 +169,7 @@ export const studioApi = {
     sessionId: string,
     payload: Pick<SessionGraph, 'nodes' | 'edges' | 'selected_node_id'>,
   ): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/restore`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}/restore`, {
       method: 'PUT',
       headers: buildHeaders(true),
       body: JSON.stringify(payload),
@@ -195,11 +195,15 @@ export const studioApi = {
       position?: NodePosition | null;
     },
   ): Promise<GenerationResponse> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes`, {
-      method: 'POST',
-      headers: buildHeaders(true),
-      body: JSON.stringify(payload),
-    });
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/sessions/${sessionId}/nodes`,
+      {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify(payload),
+      },
+      30_000,
+    );
     return handleResponse<GenerationResponse>(resp);
   },
 
@@ -221,16 +225,20 @@ export const studioApi = {
       position?: NodePosition;
     },
   ): Promise<GenerationResponse> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`, {
-      method: 'PATCH',
-      headers: buildHeaders(true),
-      body: JSON.stringify(payload),
-    });
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`,
+      {
+        method: 'PATCH',
+        headers: buildHeaders(true),
+        body: JSON.stringify(payload),
+      },
+      30_000,
+    );
     return handleResponse<GenerationResponse>(resp);
   },
 
   deleteNode: async (sessionId: string, nodeId: string): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}/nodes/${nodeId}`, {
       method: 'DELETE',
       headers: buildHeaders(false),
     });
@@ -247,7 +255,7 @@ export const studioApi = {
       operation?: string;
     },
   ): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/edges`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}/edges`, {
       method: 'POST',
       headers: buildHeaders(true),
       body: JSON.stringify(payload),
@@ -256,7 +264,7 @@ export const studioApi = {
   },
 
   disconnectEdge: async (sessionId: string, edgeId: string): Promise<SessionGraph> => {
-    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/edges/${edgeId}`, {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}/edges/${edgeId}`, {
       method: 'DELETE',
       headers: buildHeaders(false),
     });
@@ -313,27 +321,6 @@ export const studioApi = {
         }),
       },
       GENERATION_TIMEOUT_MS,
-    );
-    return handleResponse<GenerationResponse>(resp);
-  },
-
-  bakeImage: async (
-    sessionId: string,
-    nodeId: string,
-    imageDataUrl: string,
-  ): Promise<GenerationResponse> => {
-    const resp = await fetchWithTimeout(
-      `${API_BASE}/api/tools/bake-image`,
-      {
-        method: 'POST',
-        headers: buildHeaders(true),
-        body: JSON.stringify({
-          session_id: sessionId,
-          node_id: nodeId,
-          image_data_url: imageDataUrl,
-        }),
-      },
-      30_000,
     );
     return handleResponse<GenerationResponse>(resp);
   },

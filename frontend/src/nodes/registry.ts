@@ -8,22 +8,17 @@ import { BlendImagesNodeDefinition } from './definitions/BlendImagesNode';
 import { BlurNodeDefinition } from './definitions/BlurNode';
 import { ColorCorrectNodeDefinition } from './definitions/ColorCorrectNode';
 import { LoadImageNodeDefinition } from './definitions/LoadImageNode';
-import {
-  RefineImageNodeDefinition,
-  StyleVariationNodeDefinition,
-} from './definitions/RefineImageNode';
+import { RefineImageNodeDefinition } from './definitions/RefineImageNode';
 import { RemoveBgNodeDefinition } from './definitions/RemoveBgNode';
 import { TextPromptNodeDefinition } from './definitions/TextPromptNode';
 import { TransformNodeDefinition } from './definitions/TransformNode';
 import { UpscaleImageNodeDefinition } from './definitions/UpscaleImage';
 
-export type CanvasFlowData = CanvasNodeViewProps;
-export type CanvasFlowNode = Node<CanvasFlowData, string>;
+export type CanvasFlowNode = Node<CanvasNodeViewProps, string>;
 
 const ALL_NODE_DEFINITIONS: readonly BaseCanvasNode[] = [
   new BaseGenerationNodeDefinition(),
   new RefineImageNodeDefinition(),
-  new StyleVariationNodeDefinition(),
   new LoadImageNodeDefinition(),
   new TextPromptNodeDefinition(),
   new RemoveBgNodeDefinition(),
@@ -41,16 +36,16 @@ const NODE_DEFINITION_MAP = new Map<NodeOperation, BaseCanvasNode>(
 
 const FALLBACK_DEFINITION = NODE_DEFINITION_MAP.get('generate')!;
 
-export function getNodeDefinition(operation: NodeOperation): BaseCanvasNode {
-  return NODE_DEFINITION_MAP.get(operation) ?? FALLBACK_DEFINITION;
-}
-
-export function resolveFlowNodeType(operation: NodeOperation): string {
-  // Normalize 'variation' to 'edit' so switching Quality/Model never swaps React Flow node types
+export function resolveFlowNodeType(operation: NodeOperation): NodeOperation {
+  // Normalize legacy 'variation' to 'edit' so switching Quality/Model never swaps React Flow node types
   if (operation === 'variation') {
     return 'edit';
   }
   return operation;
+}
+
+export function getNodeDefinition(operation: NodeOperation): BaseCanvasNode {
+  return NODE_DEFINITION_MAP.get(resolveFlowNodeType(operation)) ?? FALLBACK_DEFINITION;
 }
 
 export const CANVAS_PALETTE_NODES: readonly BaseCanvasNode[] = ALL_NODE_DEFINITIONS.filter(

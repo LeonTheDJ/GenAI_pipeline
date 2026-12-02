@@ -1,9 +1,18 @@
 import { getStoredCustomKey, setStoredCustomKey, studioApi } from '../../api/client';
-import { getNodeDefinition } from '../../nodes/registry';
-import type { StudioToolPanel } from '../../types/studio';
 import { clearImageCache } from '../../utils/imageProcessing';
 import { reapplyAllNonAiNodes } from '../helpers/downstreamRebake';
+import { resolveStudioToolForSession } from '../helpers/studioTool';
 import type { StudioSliceCreator, WorkspaceSlice } from '../types';
+
+async function fetchWorkspaceBootstrap() {
+  const [keyStatus, models, sessions, budget] = await Promise.all([
+    studioApi.getConfig(),
+    studioApi.listModels(),
+    studioApi.listSessions(),
+    studioApi.getBudget().catch(() => null),
+  ]);
+  return { keyStatus, models, sessions, budget };
+}
 
 export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, get) => ({
   initialized: false,
@@ -30,13 +39,7 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
     if (get().loadingInit) return;
     set({ loadingInit: true, errorBanner: null });
     try {
-      const [keyStatus, models, sessions, budget] = await Promise.all([
-        studioApi.getConfig(),
-        studioApi.listModels(),
-        studioApi.listSessions(),
-        studioApi.getBudget().catch(() => null),
-      ]);
-
+      const { keyStatus, models, sessions, budget } = await fetchWorkspaceBootstrap();
       const activeSession = sessions.length > 0 ? await studioApi.getSession(sessions[0].id) : null;
       const defaultModel =
         models.find((m) => m.id === 'flux-schnell')?.id ??
@@ -65,17 +68,6 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
     }
   },
 
-  refreshKeyStatus: async () => {
-    try {
-      const keyStatus = await studioApi.getConfig();
-      set({ keyStatus });
-    } catch (err) {
-      set({
-        errorBanner: err instanceof Error ? err.message : 'Could not refresh API key status.',
-      });
-    }
-  },
-
   refreshWorkspace: async () => {
     const current = get();
     if (current.isRefreshingUi) return;
@@ -86,25 +78,16 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
     clearImageCache();
 
     try {
-      const [keyStatus, models, sessions, budget] = await Promise.all([
-        studioApi.getConfig(),
-        studioApi.listModels(),
-        studioApi.listSessions(),
-        studioApi.getBudget().catch(() => null),
-      ]);
-
+      const { keyStatus, models, sessions, budget } = await fetchWorkspaceBootstrap();
       const targetSessionId = currentSessionId ?? sessions[0]?.id ?? null;
       let freshSession = targetSessionId ? await studioApi.getSession(targetSessionId) : null;
 
-      let nextStudioTool: StudioToolPanel = 'none';
-      if (freshSession) {
-        if (preservedSelectedId && freshSession.nodes.some((n) => n.id === preservedSelectedId)) {
-          freshSession = { ...freshSession, selected_node_id: preservedSelectedId };
-        }
-        const activeNode = freshSession.nodes.find((n) => n.id === freshSession?.selected_node_id);
-        if (activeNode && getNodeDefinition(activeNode.operation).isStudioTool) {
-          nextStudioTool = activeNode.operation as StudioToolPanel;
-        }
+      if (
+        freshSession &&
+        preservedSelectedId &&
+        freshSession.nodes.some((n) => n.id === preservedSelectedId)
+      ) {
+        freshSession = { ...freshSession, selected_node_id: preservedSelectedId };
       }
 
       set((state) => ({
@@ -113,7 +96,7 @@ export const createWorkspaceSlice: StudioSliceCreator<WorkspaceSlice> = (set, ge
         sessions,
         budget: budget ?? state.budget,
         activeSession: freshSession,
-        activeStudioTool: nextStudioTool,
+        activeStudioTool: resolveStudioToolForSession(freshSession),
         studioToolForceNew: false,
       }));
 

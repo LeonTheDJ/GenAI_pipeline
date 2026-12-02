@@ -1,4 +1,5 @@
 import { studioApi } from '../../api/client';
+import { resolveNodeInputs } from '../../nodes/useResolvedNodeInputs';
 import type { AspectRatio, GenerationResponse, OperationMode } from '../../types/studio';
 import { reapplyDownstreamNonAiNodes } from '../helpers/downstreamRebake';
 import type { NodeExecutionSlice, StudioSliceCreator } from '../types';
@@ -21,24 +22,30 @@ async function executeToolAction(
     const res = await request(activeSession.id);
     const budget = await studioApi.getBudget().catch(() => null);
     get().recordHistorySnapshot(activeSession);
-    set((state) => ({
-      activeSession: res.session,
-      budget: budget ?? state.budget,
-      generatingNodeIds: existingNodeId
+    set((state) => {
+      const nextGeneratingIds = existingNodeId
         ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
-        : state.generatingNodeIds,
-      isGenerating: false,
-    }));
+        : state.generatingNodeIds;
+      return {
+        activeSession: res.session,
+        budget: budget ?? state.budget,
+        generatingNodeIds: nextGeneratingIds,
+        isGenerating: nextGeneratingIds.length > 0,
+      };
+    });
     await reapplyDownstreamNonAiNodes(res.node.id, set, get);
     return res.node;
   } catch (err) {
-    set((state) => ({
-      generatingNodeIds: existingNodeId
+    set((state) => {
+      const nextGeneratingIds = existingNodeId
         ? state.generatingNodeIds.filter((id) => id !== existingNodeId)
-        : state.generatingNodeIds,
-      isGenerating: false,
-      errorBanner: err instanceof Error ? err.message : fallbackError,
-    }));
+        : state.generatingNodeIds;
+      return {
+        generatingNodeIds: nextGeneratingIds,
+        isGenerating: nextGeneratingIds.length > 0,
+        errorBanner: err instanceof Error ? err.message : fallbackError,
+      };
+    });
     return null;
   }
 }
@@ -74,32 +81,10 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
     const node = activeSession.nodes.find((n) => n.id === nodeId);
     if (!node || node.operation === 'upload') return;
 
-    const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
-    const wiredImageEdge = [...activeSession.edges]
-      .reverse()
-      .find(
-        (e) =>
-          e.target === node.id &&
-          nodeMap.get(e.source)?.operation !== 'text' &&
-          ['image', 'input', 'image_1', null, undefined].includes(e.target_handle),
-      );
-    const wiredTextEdge = [...activeSession.edges]
-      .reverse()
-      .find(
-        (e) =>
-          e.target === node.id &&
-          nodeMap.get(e.source)?.operation === 'text' &&
-          e.target_handle === 'text',
-      );
-
-    const effectiveParentId = wiredImageEdge?.source ?? node.parent_node_id ?? null;
-    const effectiveSourceImageUrl =
-      (wiredImageEdge ? nodeMap.get(wiredImageEdge.source)?.image_url : undefined) ??
-      (effectiveParentId ? nodeMap.get(effectiveParentId)?.image_url : undefined) ??
-      node.source_image_url ??
-      null;
-    const effectivePrompt =
-      (wiredTextEdge ? nodeMap.get(wiredTextEdge.source)?.prompt : undefined) ?? node.prompt;
+    const { primaryUpstream, primaryUrl, textUpstream } = resolveNodeInputs(activeSession, node);
+    const effectiveParentId = primaryUpstream?.id ?? null;
+    const effectiveSourceImageUrl = primaryUrl;
+    const effectivePrompt = textUpstream?.prompt ?? node.prompt;
 
     if (!effectivePrompt.trim()) {
       set({ errorBanner: `Please enter a prompt inside "${node.label}" before running.` });
@@ -153,22 +138,28 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
         studioApi.getBudget().catch(() => null),
       ]);
       get().recordHistorySnapshot(preRunSnapshot);
-      set((state) => ({
-        activeSession: res.session,
-        sessions,
-        budget: budget ?? state.budget,
-        generatingNodeIds: state.generatingNodeIds.filter((id) => id !== nodeId),
-        isGenerating: state.generatingNodeIds.filter((id) => id !== nodeId).length > 0,
-      }));
+      set((state) => {
+        const nextGeneratingIds = state.generatingNodeIds.filter((id) => id !== nodeId);
+        return {
+          activeSession: res.session,
+          sessions,
+          budget: budget ?? state.budget,
+          generatingNodeIds: nextGeneratingIds,
+          isGenerating: nextGeneratingIds.length > 0,
+        };
+      });
       await reapplyDownstreamNonAiNodes(res.node.id, set, get);
     } catch (err) {
       const refreshed = await studioApi.getSession(activeSession.id).catch(() => null);
-      set((state) => ({
-        activeSession: refreshed ?? state.activeSession,
-        generatingNodeIds: state.generatingNodeIds.filter((id) => id !== nodeId),
-        isGenerating: state.generatingNodeIds.filter((id) => id !== nodeId).length > 0,
-        errorBanner: err instanceof Error ? err.message : 'Node execution failed.',
-      }));
+      set((state) => {
+        const nextGeneratingIds = state.generatingNodeIds.filter((id) => id !== nodeId);
+        return {
+          activeSession: refreshed ?? state.activeSession,
+          generatingNodeIds: nextGeneratingIds,
+          isGenerating: nextGeneratingIds.length > 0,
+          errorBanner: err instanceof Error ? err.message : 'Node execution failed.',
+        };
+      });
     }
   },
 });

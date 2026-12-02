@@ -1,24 +1,17 @@
 import { useState } from 'react';
 import { useStudioStore } from '../../../store/useStudioStore';
-import type { RemoveBgModelId } from '../../../types/studio';
+import {
+  DEFAULT_REMOVE_BG_MODEL,
+  REMOVE_BG_MODELS,
+  resolveRemoveBgModel,
+  type RemoveBgModelId,
+} from '../../../types/studio';
 import { RemoveBgIcon } from '../../icons/StudioIcons';
 import { CollapsibleSection } from '../../ui/CollapsibleSection';
 import { ToolDrawerShell } from './ToolDrawerShell';
-import type { StudioToolSession } from './useStudioToolSession';
+import { getDrawerPanelCopy, type StudioToolSession } from './useStudioToolSession';
 
-function getModelDisplayLabel(modelId: RemoveBgModelId): string {
-  switch (modelId) {
-    case 'fal-ai/birefnet/v2':
-      return 'BiRefNet v2 (Fine Edges) • ~0.002€';
-    case 'fal-ai/bria/background/remove':
-      return 'Bria Commercial Cutout • ~0.018€';
-    case 'fal-ai/birefnet':
-    default:
-      return 'BiRefNet (Fast) • ~0.001€';
-  }
-}
-
-export interface RemoveBgDrawerPanelProps {
+interface RemoveBgDrawerPanelProps {
   session: StudioToolSession;
   onPreviewChange: (previewUrl: string | null) => void;
 }
@@ -34,16 +27,12 @@ export function RemoveBgDrawerPanel({ session, onPreviewChange }: RemoveBgDrawer
   } = session;
   const runRemoveBackground = useStudioStore((s) => s.runRemoveBackground);
 
-  const [removeBgModel, setRemoveBgModel] = useState<RemoveBgModelId>(() => {
-    if (
-      isEditingExistingNode &&
-      (selectedNode.model_id === 'fal-ai/birefnet/v2' ||
-        selectedNode.model_id === 'fal-ai/bria/background/remove')
-    ) {
-      return selectedNode.model_id;
-    }
-    return 'fal-ai/birefnet';
-  });
+  const [removeBgModel, setRemoveBgModel] = useState<RemoveBgModelId>(() =>
+    isEditingExistingNode ? resolveRemoveBgModel(selectedNode.model_id) : DEFAULT_REMOVE_BG_MODEL,
+  );
+
+  const activeSpec =
+    REMOVE_BG_MODELS.find((m) => m.id === removeBgModel) ?? REMOVE_BG_MODELS[0];
 
   async function handleCommit(): Promise<void> {
     setIsCommitting(true);
@@ -56,13 +45,13 @@ export function RemoveBgDrawerPanel({ session, onPreviewChange }: RemoveBgDrawer
     onPreviewChange(null);
   }
 
-  const subtitle = isEditingExistingNode
-    ? `Editing Step #${selectedNode.step_index} In-Place`
-    : 'On-Demand AI Segmentation';
-
-  const primaryLabel = isEditingExistingNode
-    ? `Re-Run Step #${selectedNode.step_index} Remove Bg`
-    : 'Apply & Commit Remove Bg';
+  const { subtitle, primaryLabel } = getDrawerPanelCopy(
+    selectedNode,
+    isEditingExistingNode,
+    'On-Demand AI Segmentation',
+    'Remove Bg',
+    'Re-Run',
+  );
 
   return (
     <ToolDrawerShell.Root>
@@ -73,14 +62,10 @@ export function RemoveBgDrawerPanel({ session, onPreviewChange }: RemoveBgDrawer
         onClose={closeDrawer}
       />
 
-      <ToolDrawerShell.StepName selectedNode={selectedNode} visible={isEditingExistingNode} />
-
       <div className="space-y-3 text-xs">
         <div className="rounded-btn border border-brand-petrol/30 bg-brand-mintSoft/70 p-3">
           <div className="text-[11px] font-bold text-brand-petrol">Pre-Selected Model</div>
-          <div className="mt-0.5 font-bold text-brand-ink">
-            {getModelDisplayLabel(removeBgModel)}
-          </div>
+          <div className="mt-0.5 font-bold text-brand-ink">{activeSpec.displayLabel}</div>
           <p className="mt-1 text-[11px] text-brand-muted">
             Extracts a transparent RGBA cutout and grayscale alpha matte mask on fal.ai.
           </p>
@@ -96,11 +81,11 @@ export function RemoveBgDrawerPanel({ session, onPreviewChange }: RemoveBgDrawer
               onChange={(e) => setRemoveBgModel(e.target.value as RemoveBgModelId)}
               className="mt-1 w-full rounded-btn border border-brand-border bg-white px-2.5 py-1.5 text-xs font-semibold"
             >
-              <option value="fal-ai/birefnet">BiRefNet (Fast Default) — ~0.001€</option>
-              <option value="fal-ai/birefnet/v2">BiRefNet v2 (Fine Hair & Fur) — ~0.002€</option>
-              <option value="fal-ai/bria/background/remove">
-                Bria Commercial Cutout — ~0.018€
-              </option>
+              {REMOVE_BG_MODELS.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.optionLabel}
+                </option>
+              ))}
             </select>
           </div>
         </CollapsibleSection>

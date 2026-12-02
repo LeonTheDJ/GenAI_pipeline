@@ -88,7 +88,7 @@ export function StudioView() {
               selectedNode={selectedNode}
               onStartRefine={() => {
                 setToolPreviewUrl(null);
-                prepareIterationFromNode(selectedNode, 'edit');
+                prepareIterationFromNode(selectedNode);
               }}
               onTriggerUpload={triggerFileUpload}
             />

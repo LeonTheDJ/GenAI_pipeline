@@ -1,20 +1,15 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { ZoomableImageViewer } from '../shared/ZoomableImageViewer';
+import { useEscapeKey } from '../ui/useEscapeKey';
 
 export function ImageLightboxModal() {
   const previewModalImage = useStudioStore((s) => s.previewModalImage);
   const setPreviewModalImage = useStudioStore((s) => s.setPreviewModalImage);
 
-  useEffect(() => {
-    if (!previewModalImage) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreviewModalImage(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewModalImage, setPreviewModalImage]);
+  const handleClose = useCallback(() => setPreviewModalImage(null), [setPreviewModalImage]);
+  useEscapeKey(Boolean(previewModalImage), handleClose);
 
   if (!previewModalImage) return null;
 

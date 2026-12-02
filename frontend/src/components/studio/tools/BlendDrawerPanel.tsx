@@ -6,9 +6,13 @@ import { BlendImagesIcon, LoadImageIcon, TransformIcon } from '../../icons/Studi
 import { MaskSelectorField } from '../../shared/MaskSelectorField';
 import { TransformControlsGroup } from '../../shared/TransformControlsGroup';
 import { ToolDrawerShell } from './ToolDrawerShell';
-import type { StudioToolSession } from './useStudioToolSession';
+import {
+  getDrawerPanelCopy,
+  useDrawerPreviewEffect,
+  type StudioToolSession,
+} from './useStudioToolSession';
 
-export interface BlendDrawerPanelProps {
+interface BlendDrawerPanelProps {
   session: StudioToolSession;
   onPreviewChange: (previewUrl: string | null) => void;
   onTriggerUpload: () => void;
@@ -68,29 +72,22 @@ export function BlendDrawerPanel({
     setSelectedMaskNodeId(wiredMaskId);
   }, [isEditingExistingNode, wiredLayerId, wiredMaskId]);
 
-  useEffect(() => {
-    if (!baseImageUrl) return;
-    const layerNode = allImageNodes.find((n) => n.id === effectiveLayerNodeId);
-    if (!layerNode?.image_url) return;
-    let cancelled = false;
+  const activeLayerNode = allImageNodes.find((n) => n.id === effectiveLayerNodeId);
 
-    async function runPreview(): Promise<void> {
-      const maskUrl = resolveMaskUrl(selectedMaskNodeId);
-      const url = await renderBlendImages(
-        baseImageUrl!,
-        layerNode!.image_url!,
+  useDrawerPreviewEffect(
+    Boolean(baseImageUrl && activeLayerNode?.image_url),
+    () => {
+      if (!baseImageUrl || !activeLayerNode?.image_url) return Promise.resolve(null);
+      return renderBlendImages(
+        baseImageUrl,
+        activeLayerNode.image_url,
         blendParams,
-        maskUrl,
+        resolveMaskUrl(selectedMaskNodeId),
       );
-      if (!cancelled) onPreviewChange(url);
-    }
-
-    void runPreview();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseImageUrl, effectiveLayerNodeId, blendParams, selectedMaskNodeId]);
+    },
+    onPreviewChange,
+    [baseImageUrl, activeLayerNode?.image_url, blendParams, selectedMaskNodeId],
+  );
 
   function handleLayerChange(nextLayerId: string): void {
     setLayerNodeId(nextLayerId);
@@ -112,30 +109,27 @@ export function BlendDrawerPanel({
     }
   }
 
-  function handleCommit(asNew: boolean): void {
-    const layerNode = allImageNodes.find((n) => n.id === effectiveLayerNodeId);
-    if (!layerNode?.image_url) return;
+  function handleCommit(): void {
+    if (!activeLayerNode?.image_url) return;
+    const layerImageUrl = activeLayerNode.image_url;
     const maskUrl = resolveMaskUrl(selectedMaskNodeId);
 
     void commitClientTool({
       operation: 'blend',
       targetHandle: 'image_1',
       toolParams: { ...blendParams },
-      asNew,
-      layerNodeId: layerNode.id,
+      layerNodeId: activeLayerNode.id,
       maskNodeId: selectedMaskNodeId,
-      renderBaked: (srcUrl) =>
-        renderBlendImages(srcUrl, layerNode.image_url!, blendParams, maskUrl),
+      renderBaked: (srcUrl) => renderBlendImages(srcUrl, layerImageUrl, blendParams, maskUrl),
     });
   }
 
-  const subtitle = isEditingExistingNode
-    ? `Editing Step #${selectedNode.step_index} In-Place`
-    : 'Live Client Preview • 0.00€ API Spend';
-
-  const primaryLabel = isEditingExistingNode
-    ? `Update Step #${selectedNode.step_index} Blend Node`
-    : 'Apply & Commit Blend Node';
+  const { subtitle, primaryLabel } = getDrawerPanelCopy(
+    selectedNode,
+    isEditingExistingNode,
+    'Live Client Preview • 0.00€ API Spend',
+    'Blend Node',
+  );
 
   return (
     <ToolDrawerShell.Root>
@@ -145,8 +139,6 @@ export function BlendDrawerPanel({
         subtitle={subtitle}
         onClose={closeDrawer}
       />
-
-      <ToolDrawerShell.StepName selectedNode={selectedNode} visible={isEditingExistingNode} />
 
       <div className="space-y-3 text-xs">
         <div>
@@ -243,9 +235,7 @@ export function BlendDrawerPanel({
           primaryLabel={primaryLabel}
           isCommitting={isCommitting}
           disabled={!effectiveLayerNodeId}
-          canSaveAsNew={isEditingExistingNode && Boolean(selectedNode.image_url)}
-          onCommitPrimary={() => handleCommit(false)}
-          onCommitAsNew={() => handleCommit(true)}
+          onCommitPrimary={handleCommit}
         />
       </div>
     </ToolDrawerShell.Root>

@@ -2,6 +2,7 @@ import io
 from typing import Any
 from fal_client import AsyncClient
 from PIL import Image
+from app.adapters.base import extract_fal_image_url
 from app.services.storage import session_storage
 
 UPSCALE_MODELS: dict[str, dict[str, Any]] = {
@@ -67,22 +68,6 @@ def _build_upscale_arguments(
     raise ValueError(f"Unsupported upscale model '{model_id}'.")
 
 
-def _extract_remote_url(raw: dict[str, Any], model_id: str) -> str:
-    image_obj = raw.get("image")
-    if isinstance(image_obj, dict) and image_obj.get("url"):
-        return str(image_obj["url"])
-    if isinstance(image_obj, str) and image_obj:
-        return image_obj
-    images = raw.get("images")
-    if isinstance(images, list) and images:
-        first = images[0]
-        if isinstance(first, dict) and first.get("url"):
-            return str(first["url"])
-        if isinstance(first, str) and first:
-            return first
-    raise RuntimeError(f"Unexpected {model_id} response: {raw}")
-
-
 async def upscale_image_fal(
     source_bytes: bytes,
     resolved_source_image: str,
@@ -114,7 +99,7 @@ async def upscale_image_fal(
     arguments = _build_upscale_arguments(model_id, resolved_source_image, effective_scale)
     client = AsyncClient(key=api_key)
     raw: dict[str, Any] = await client.subscribe(model_id, arguments=arguments)
-    remote_url = _extract_remote_url(raw, model_id)
+    remote_url = extract_fal_image_url(raw, model_id)
 
     upscaled_raw = await session_storage.load_image_bytes(remote_url)
     upscaled_img = Image.open(io.BytesIO(upscaled_raw)).convert("RGBA")

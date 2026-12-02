@@ -51,6 +51,21 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo, redo]);
 
+  function renderMainContent() {
+    if (!initialized && loadingInit) {
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-brand-muted">
+          <Loader2 className="h-7 w-7 animate-spin text-brand-petrol" />
+          <span className="text-sm font-semibold">Loading Creative Studio Workspace...</span>
+        </div>
+      );
+    }
+    if (viewMode === 'studio') {
+      return <StudioView />;
+    }
+    return <NodeCanvasView />;
+  }
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-brand-canvas text-brand-ink">
       <HeaderBar />
@@ -83,16 +98,7 @@ export function App() {
         </div>
       ) : null}
 
-      {!initialized && loadingInit ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-brand-muted">
-          <Loader2 className="h-7 w-7 animate-spin text-brand-petrol" />
-          <span className="text-sm font-semibold">Loading Creative Studio Workspace...</span>
-        </div>
-      ) : viewMode === 'studio' ? (
-        <StudioView />
-      ) : (
-        <NodeCanvasView />
-      )}
+      {renderMainContent()}
 
       <ApiKeyModal />
       <CompareModal />

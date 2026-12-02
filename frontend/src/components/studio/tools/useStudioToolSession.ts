@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { resolveNodeInputs } from '../../../nodes/useResolvedNodeInputs';
 import { useStudioStore } from '../../../store/useStudioStore';
 import type { GenerationNode, NodeOperation, StudioToolPanel } from '../../../types/studio';
 
@@ -7,11 +8,10 @@ type ClientModularToolOp = Extract<
   'add_text_styled' | 'color_correct' | 'blur' | 'transform' | 'blend'
 >;
 
-export interface CommitClientToolOptions {
+interface CommitClientToolOptions {
   operation: ClientModularToolOp;
   targetHandle: string;
   toolParams: Record<string, unknown>;
-  asNew: boolean;
   maskNodeId?: string;
   layerNodeId?: string;
   prompt?: string;
@@ -38,6 +38,67 @@ export interface StudioToolSession {
   closeDrawer: () => void;
 }
 
+export function getDrawerPanelCopy(
+  selectedNode: GenerationNode,
+  isEditingExistingNode: boolean,
+  newSubtitle: string,
+  nodeNoun: string,
+  editVerb = 'Update',
+): { subtitle: string; primaryLabel: string } {
+  const subtitle = isEditingExistingNode
+    ? `Editing Step #${selectedNode.step_index} In-Place`
+    : newSubtitle;
+  const primaryLabel = isEditingExistingNode
+    ? `${editVerb} Step #${selectedNode.step_index} ${nodeNoun}`
+    : `Apply & Commit ${nodeNoun}`;
+  return { subtitle, primaryLabel };
+}
+
+export function useDrawerPreviewEffect(
+  enabled: boolean,
+  computePreview: () => Promise<string | null>,
+  onPreviewChange: (url: string | null) => void,
+  deps: ReadonlyArray<unknown>,
+  debounceMs = 0,
+): void {
+  const computeRef = useRef(computePreview);
+  computeRef.current = computePreview;
+  const onPreviewRef = useRef(onPreviewChange);
+  onPreviewRef.current = onPreviewChange;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    let timer: number | undefined;
+
+    async function run(): Promise<void> {
+      try {
+        const url = await computeRef.current();
+        if (!cancelled && url) {
+          onPreviewRef.current(url);
+        }
+      } catch {
+        // Ignore transient preview errors
+      }
+    }
+
+    if (debounceMs > 0) {
+      timer = window.setTimeout(() => {
+        void run();
+      }, debounceMs);
+    } else {
+      void run();
+    }
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [enabled, debounceMs, ...deps]);
+}
+
 export function useStudioToolSession(
   selectedNode: GenerationNode,
   onPreviewChange: (previewUrl: string | null) => void,
@@ -54,12 +115,8 @@ export function useStudioToolSession(
   const [isCommitting, setIsCommitting] = useState(false);
 
   const nodes = activeSession?.nodes ?? [];
-  const edges = activeSession?.edges ?? [];
-
-  const imageNodes = nodes.filter(
-    (n) => Boolean(n.image_url) && n.status === 'completed' && n.id !== selectedNode.id,
-  );
   const allImageNodes = nodes.filter((n) => Boolean(n.image_url) && n.status === 'completed');
+  const imageNodes = allImageNodes.filter((n) => n.id !== selectedNode.id);
   const maskCandidates = nodes.filter(
     (n) =>
       (Boolean(n.mask_url) || n.operation === 'upload') &&
@@ -68,25 +125,13 @@ export function useStudioToolSession(
   );
 
   const isEditingExistingNode = selectedNode.operation === activeStudioTool && !studioToolForceNew;
-  const incomingEdges = edges.filter((e) => e.target === selectedNode.id);
-  const reversedIncoming = [...incomingEdges].reverse();
-
-  const primaryEdge = reversedIncoming.find((e) =>
-    ['input', 'image', 'image_1', 'base_image', null, undefined].includes(e.target_handle),
+  const { incomingEdges, primaryUpstream, layerUpstream, maskUpstream } = resolveNodeInputs(
+    activeSession,
+    selectedNode,
   );
-  const wiredLayerEdge = reversedIncoming.find(
-    (e) => e.target_handle === 'image_2' || e.target_handle === 'layer_image',
-  );
-  const wiredMaskEdge = reversedIncoming.find((e) => e.target_handle === 'mask');
 
-  const wiredLayerId = wiredLayerEdge?.source ?? '';
-  const wiredMaskId = wiredMaskEdge?.source ?? '';
-
-  const primaryUpstream =
-    (primaryEdge ? nodes.find((n) => n.id === primaryEdge.source) ?? null : null) ??
-    (selectedNode.parent_node_id
-      ? nodes.find((n) => n.id === selectedNode.parent_node_id) ?? null
-      : null);
+  const wiredLayerId = layerUpstream?.id ?? '';
+  const wiredMaskId = maskUpstream?.id ?? '';
 
   const baseImageUrl = isEditingExistingNode
     ? primaryUpstream?.image_url ?? selectedNode.source_image_url ?? selectedNode.image_url ?? null
@@ -127,19 +172,15 @@ export function useStudioToolSession(
   }
 
   async function commitClientTool(options: CommitClientToolOptions): Promise<void> {
-    const srcUrl = options.asNew ? selectedNode.image_url : baseImageUrl;
-    if (!srcUrl) return;
-
-    const targetWidth = options.asNew ? selectedNode.width || 1024 : baseWidth;
-    const targetHeight = options.asNew ? selectedNode.height || 1024 : baseHeight;
+    if (!baseImageUrl) return;
 
     setIsCommitting(true);
-    const baked = await options.renderBaked(srcUrl, targetWidth, targetHeight);
+    const baked = await options.renderBaked(baseImageUrl, baseWidth, baseHeight);
     const maskNode = options.maskNodeId
       ? maskCandidates.find((m) => m.id === options.maskNodeId)
       : undefined;
 
-    if (isEditingExistingNode && !options.asNew) {
+    if (isEditingExistingNode) {
       if (typeof options.prompt === 'string') {
         useStudioStore.getState().updateLocalNodeData(selectedNode.id, {
           prompt: options.prompt,

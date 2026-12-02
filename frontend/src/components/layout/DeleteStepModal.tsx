@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useEscapeKey } from '../ui/useEscapeKey';
 
 export function DeleteStepModal() {
   const pendingDeleteNodeId = useStudioStore((s) => s.pendingDeleteNodeId);
@@ -8,16 +9,8 @@ export function DeleteStepModal() {
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
   const activeSession = useStudioStore((s) => s.activeSession);
 
-  useEffect(() => {
-    if (!pendingDeleteNodeId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPendingDeleteNodeId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingDeleteNodeId, setPendingDeleteNodeId]);
+  const handleClose = useCallback(() => setPendingDeleteNodeId(null), [setPendingDeleteNodeId]);
+  useEscapeKey(Boolean(pendingDeleteNodeId), handleClose);
 
   if (!pendingDeleteNodeId) return null;
 

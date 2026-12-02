@@ -1,7 +1,7 @@
 import dagre from '@dagrejs/dagre';
 import type { GenerationNode, LineageEdge, NodePosition } from '../types/studio';
 
-export interface NodeDimensions {
+interface NodeDimensions {
   width: number;
   height: number;
 }

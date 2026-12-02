@@ -1,6 +1,6 @@
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { ColorCorrectIcon } from '../../components/icons/StudioIcons';
-import { RangeSliderField } from '../../components/ui/RangeSliderField';
+import { ColorCorrectSliders } from '../../components/shared/ColorCorrectSliders';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { ColorCorrectParams } from '../../types/studio';
 import { DEFAULT_COLOR_CORRECT, renderColorCorrect } from '../../utils/imageProcessing';
@@ -64,42 +64,7 @@ function ColorCorrectNodeView({ record, isSelected }: CanvasNodeViewProps) {
         <NodeShell.Ports inputs={INPUT_PORTS} outputs={OUTPUT_PORTS} />
 
         <div className="nodrag nowheel space-y-1.5">
-          <RangeSliderField
-            label="Hue"
-            value={colorParams.hue}
-            min={-180}
-            max={180}
-            valueDisplay={`${colorParams.hue}°`}
-            compact
-            onChange={(hue) => updateColorParam({ hue })}
-          />
-          <RangeSliderField
-            label="Saturation"
-            value={colorParams.saturation}
-            min={0}
-            max={200}
-            valueDisplay={`${colorParams.saturation}%`}
-            compact
-            onChange={(saturation) => updateColorParam({ saturation })}
-          />
-          <RangeSliderField
-            label="Brightness"
-            value={colorParams.brightness}
-            min={0}
-            max={200}
-            valueDisplay={`${colorParams.brightness}%`}
-            compact
-            onChange={(brightness) => updateColorParam({ brightness })}
-          />
-          <RangeSliderField
-            label="Contrast"
-            value={colorParams.contrast}
-            min={0}
-            max={200}
-            valueDisplay={`${colorParams.contrast}%`}
-            compact
-            onChange={(contrast) => updateColorParam({ contrast })}
-          />
+          <ColorCorrectSliders values={colorParams} compact onChange={updateColorParam} />
 
           <NodeShell.BakeButton
             label="Bake Output"

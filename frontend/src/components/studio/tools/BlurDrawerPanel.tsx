@@ -5,9 +5,13 @@ import { BlurIcon } from '../../icons/StudioIcons';
 import { MaskSelectorField } from '../../shared/MaskSelectorField';
 import { RangeSliderField } from '../../ui/RangeSliderField';
 import { ToolDrawerShell } from './ToolDrawerShell';
-import type { StudioToolSession } from './useStudioToolSession';
+import {
+  getDrawerPanelCopy,
+  useDrawerPreviewEffect,
+  type StudioToolSession,
+} from './useStudioToolSession';
 
-export interface BlurDrawerPanelProps {
+interface BlurDrawerPanelProps {
   session: StudioToolSession;
   onPreviewChange: (previewUrl: string | null) => void;
 }
@@ -40,42 +44,33 @@ export function BlurDrawerPanel({ session, onPreviewChange }: BlurDrawerPanelPro
     }
   }, [isEditingExistingNode, wiredMaskId]);
 
-  useEffect(() => {
-    if (!baseImageUrl) return;
-    let cancelled = false;
+  useDrawerPreviewEffect(
+    Boolean(baseImageUrl),
+    () => {
+      if (!baseImageUrl) return Promise.resolve(null);
+      return renderBlur(baseImageUrl, blurParams, resolveMaskUrl(selectedMaskNodeId));
+    },
+    onPreviewChange,
+    [baseImageUrl, blurParams, selectedMaskNodeId],
+  );
 
-    async function runPreview(): Promise<void> {
-      const maskUrl = resolveMaskUrl(selectedMaskNodeId);
-      const url = await renderBlur(baseImageUrl!, blurParams, maskUrl);
-      if (!cancelled) onPreviewChange(url);
-    }
-
-    void runPreview();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseImageUrl, blurParams, selectedMaskNodeId]);
-
-  function handleCommit(asNew: boolean): void {
+  function handleCommit(): void {
     const maskUrl = resolveMaskUrl(selectedMaskNodeId);
     void commitClientTool({
       operation: 'blur',
       targetHandle: 'image',
       toolParams: { ...blurParams },
-      asNew,
       maskNodeId: selectedMaskNodeId,
       renderBaked: (srcUrl) => renderBlur(srcUrl, blurParams, maskUrl),
     });
   }
 
-  const subtitle = isEditingExistingNode
-    ? `Editing Step #${selectedNode.step_index} In-Place`
-    : 'Live Client Preview • 0.00€ API Spend';
-
-  const primaryLabel = isEditingExistingNode
-    ? `Update Step #${selectedNode.step_index} Blur Node`
-    : 'Apply & Commit Blur Node';
+  const { subtitle, primaryLabel } = getDrawerPanelCopy(
+    selectedNode,
+    isEditingExistingNode,
+    'Live Client Preview • 0.00€ API Spend',
+    'Blur Node',
+  );
 
   return (
     <ToolDrawerShell.Root>
@@ -85,8 +80,6 @@ export function BlurDrawerPanel({ session, onPreviewChange }: BlurDrawerPanelPro
         subtitle={subtitle}
         onClose={closeDrawer}
       />
-
-      <ToolDrawerShell.StepName selectedNode={selectedNode} visible={isEditingExistingNode} />
 
       <div className="space-y-3 text-xs">
         <RangeSliderField
@@ -111,9 +104,7 @@ export function BlurDrawerPanel({ session, onPreviewChange }: BlurDrawerPanelPro
         <ToolDrawerShell.CommitFooter
           primaryLabel={primaryLabel}
           isCommitting={isCommitting}
-          canSaveAsNew={isEditingExistingNode && Boolean(selectedNode.image_url)}
-          onCommitPrimary={() => handleCommit(false)}
-          onCommitAsNew={() => handleCommit(true)}
+          onCommitPrimary={handleCommit}
         />
       </div>
     </ToolDrawerShell.Root>

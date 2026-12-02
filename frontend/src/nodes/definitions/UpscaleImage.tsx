@@ -1,12 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
 import { NodeShell } from '../../components/canvas/NodeShell';
 import { UpscaleIcon } from '../../components/icons/StudioIcons';
 import { UpscaleFields, computeUpscalePlan } from '../../components/shared/UpscaleFields';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
-  UPSCALE_MODELS,
-  UPSCALE_QUALITY_MODELS,
+  resolveUpscaleModel,
   type UpscaleModelId,
   type UpscalePreset,
 } from '../../types/studio';
@@ -21,11 +20,6 @@ const OUTPUT_PORTS: readonly PortSpec[] = [
   { id: 'image', label: 'image', dataType: 'image' },
 ];
 
-function resolveInitialUpscaleModel(rawModelId: string): UpscaleModelId {
-  const matched = UPSCALE_MODELS.find((m) => m.id === rawModelId);
-  return matched ? matched.id : UPSCALE_QUALITY_MODELS.medium;
-}
-
 function UpscaleImageView({ record, isSelected }: CanvasNodeViewProps) {
   const runUpscaleImage = useStudioStore((s) => s.runUpscaleImage);
   const generatingNodeIds = useStudioStore((s) => s.generatingNodeIds);
@@ -35,15 +29,15 @@ function UpscaleImageView({ record, isSelected }: CanvasNodeViewProps) {
   const inputHeight = primaryUpstream?.height ?? 1024;
 
   const [preset, setPreset] = useState<UpscalePreset>('2k');
-  const [customWidth, setCustomWidth] = useState<number>(() =>
-    Math.min(4096, inputWidth * 2),
-  );
-  const [customHeight, setCustomHeight] = useState<number>(() =>
-    Math.min(4096, inputHeight * 2),
-  );
+  const [customWidth, setCustomWidth] = useState<number>(() => Math.min(4096, inputWidth * 2));
+  const [customHeight, setCustomHeight] = useState<number>(() => Math.min(4096, inputHeight * 2));
   const [modelId, setModelId] = useState<UpscaleModelId>(() =>
-    resolveInitialUpscaleModel(record.model_id),
+    resolveUpscaleModel(record.model_id),
   );
+
+  useEffect(() => {
+    setModelId(resolveUpscaleModel(record.model_id));
+  }, [record.model_id]);
 
   const plan = computeUpscalePlan(inputWidth, inputHeight, preset, customWidth, customHeight);
   const isRunning = record.status === 'running' || generatingNodeIds.includes(record.id);

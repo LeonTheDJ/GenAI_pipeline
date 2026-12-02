@@ -1,6 +1,6 @@
 import { studioApi } from '../../api/client';
-import { getNodeDefinition } from '../../nodes/registry';
-import type { SessionGraph, StudioToolPanel } from '../../types/studio';
+import type { SessionGraph } from '../../types/studio';
+import { resolveStudioToolForSession } from '../helpers/studioTool';
 import type { HistorySlice, StudioSliceCreator } from '../types';
 
 const MAX_HISTORY_STEPS = 50;
@@ -9,13 +9,42 @@ function cloneSession(session: SessionGraph): SessionGraph {
   return structuredClone(session);
 }
 
-function resolveStudioToolForSession(session: SessionGraph): StudioToolPanel {
-  if (!session.selected_node_id) return 'none';
-  const selected = session.nodes.find((n) => n.id === session.selected_node_id);
-  if (selected && getNodeDefinition(selected.operation).isStudioTool) {
-    return selected.operation as StudioToolPanel;
+async function applyHistorySnapshot(
+  set: Parameters<StudioSliceCreator<HistorySlice>>[0],
+  get: Parameters<StudioSliceCreator<HistorySlice>>[1],
+  targetSnapshot: SessionGraph,
+  nextPast: SessionGraph[],
+  nextFuture: SessionGraph[],
+  fallbackError: string,
+): Promise<void> {
+  const validCompareIds = get().compareNodeIds.filter((id) =>
+    targetSnapshot.nodes.some((n) => n.id === id),
+  );
+
+  set({
+    activeSession: targetSnapshot,
+    historyPast: nextPast,
+    historyFuture: nextFuture,
+    pendingEditSnapshot: null,
+    isRestoringHistory: true,
+    compareNodeIds: validCompareIds,
+    activeStudioTool: resolveStudioToolForSession(targetSnapshot),
+    errorBanner: null,
+  });
+
+  try {
+    const persisted = await studioApi.restoreSession(targetSnapshot.id, {
+      nodes: targetSnapshot.nodes,
+      edges: targetSnapshot.edges,
+      selected_node_id: targetSnapshot.selected_node_id,
+    });
+    set({ activeSession: persisted, isRestoringHistory: false });
+  } catch (err) {
+    set({
+      isRestoringHistory: false,
+      errorBanner: err instanceof Error ? err.message : fallbackError,
+    });
   }
-  return 'none';
 }
 
 export const createHistorySlice: StudioSliceCreator<HistorySlice> = (set, get) => ({
@@ -72,34 +101,14 @@ export const createHistorySlice: StudioSliceCreator<HistorySlice> = (set, get) =
       MAX_HISTORY_STEPS,
     );
 
-    const validCompareIds = state.compareNodeIds.filter((id) =>
-      targetSnapshot.nodes.some((n) => n.id === id),
+    await applyHistorySnapshot(
+      set,
+      get,
+      targetSnapshot,
+      nextPast,
+      nextFuture,
+      'Could not undo change.',
     );
-
-    set({
-      activeSession: targetSnapshot,
-      historyPast: nextPast,
-      historyFuture: nextFuture,
-      pendingEditSnapshot: null,
-      isRestoringHistory: true,
-      compareNodeIds: validCompareIds,
-      activeStudioTool: resolveStudioToolForSession(targetSnapshot),
-      errorBanner: null,
-    });
-
-    try {
-      const persisted = await studioApi.restoreSession(targetSnapshot.id, {
-        nodes: targetSnapshot.nodes,
-        edges: targetSnapshot.edges,
-        selected_node_id: targetSnapshot.selected_node_id,
-      });
-      set({ activeSession: persisted, isRestoringHistory: false });
-    } catch (err) {
-      set({
-        isRestoringHistory: false,
-        errorBanner: err instanceof Error ? err.message : 'Could not undo change.',
-      });
-    }
   },
 
   redo: async () => {
@@ -113,33 +122,13 @@ export const createHistorySlice: StudioSliceCreator<HistorySlice> = (set, get) =
       -MAX_HISTORY_STEPS,
     );
 
-    const validCompareIds = state.compareNodeIds.filter((id) =>
-      targetSnapshot.nodes.some((n) => n.id === id),
+    await applyHistorySnapshot(
+      set,
+      get,
+      targetSnapshot,
+      nextPast,
+      nextFuture,
+      'Could not redo change.',
     );
-
-    set({
-      activeSession: targetSnapshot,
-      historyPast: nextPast,
-      historyFuture: nextFuture,
-      pendingEditSnapshot: null,
-      isRestoringHistory: true,
-      compareNodeIds: validCompareIds,
-      activeStudioTool: resolveStudioToolForSession(targetSnapshot),
-      errorBanner: null,
-    });
-
-    try {
-      const persisted = await studioApi.restoreSession(targetSnapshot.id, {
-        nodes: targetSnapshot.nodes,
-        edges: targetSnapshot.edges,
-        selected_node_id: targetSnapshot.selected_node_id,
-      });
-      set({ activeSession: persisted, isRestoringHistory: false });
-    } catch (err) {
-      set({
-        isRestoringHistory: false,
-        errorBanner: err instanceof Error ? err.message : 'Could not redo change.',
-      });
-    }
   },
 });

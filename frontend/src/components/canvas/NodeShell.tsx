@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { ArrowRight, Check, Download, GitBranchPlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react';
 import type { PortSpec } from '../../nodes/baseNode';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
 import { triggerImageDownload } from '../../utils/downloadImage';
+import { CHECKERBOARD_STYLE } from '../ui/checkerboardStyle';
 import { EditableNodeTitle } from '../ui/EditableNodeTitle';
 
 type CardSize = 'compact' | 'wide';
@@ -25,27 +26,27 @@ function useNodeShellContext(): NodeShellContextValue {
   return ctx;
 }
 
-const CHECKERBOARD_STYLE: CSSProperties = {
-  backgroundImage:
-    'linear-gradient(45deg, #ebe5e5ff 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
-  backgroundSize: '12px 12px',
-  backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0',
-};
-
-function getPortColorClass(port: PortSpec, isSource: boolean): string {
+function getPortColorClass(port: PortSpec): string {
   if (port.tone === 'mask' || port.dataType === 'mask') {
     return '!border-brand-ink !bg-brand-mint';
   }
   if (port.tone === 'alt' || port.dataType === 'text') {
     return '!border-brand-petrol !bg-brand-mint';
   }
-  if (isSource) {
-    return '!border-brand-petrol !bg-white';
-  }
   return '!border-brand-petrol !bg-white';
 }
 
-export interface NodeShellRootProps {
+function getNodeCardBorderClass(isSelected: boolean, isFavorite: boolean): string {
+  if (isSelected) {
+    return 'border-2 border-red-500 ring-2 ring-red-400';
+  }
+  if (isFavorite) {
+    return 'border-2 border-amber-400 ring-2 ring-amber-200/80';
+  }
+  return 'border-brand-border hover:border-brand-petrol/60';
+}
+
+interface NodeShellRootProps {
   record: GenerationNode;
   isSelected: boolean;
   size?: CardSize;
@@ -78,11 +79,7 @@ function NodeShellRoot({
 
   const widthClass = size === 'wide' ? 'w-[355px]' : 'w-[320px]';
   const isFavorite = Boolean(record.is_favorite);
-  const borderClass = isSelected
-    ? 'border-2 border-red-500 ring-2 ring-red-400'
-    : isFavorite
-      ? 'border-2 border-amber-400 ring-2 ring-amber-200/80'
-      : 'border-brand-border hover:border-brand-petrol/60';
+  const borderClass = getNodeCardBorderClass(isSelected, isFavorite);
 
   return (
     <NodeShellContext.Provider value={{ record, isSelected, size }}>
@@ -137,7 +134,7 @@ function NodeShellHeader({
           </div>
         ) : null}
         <div className="min-w-0 flex-1">
-          <EditableNodeTitle node={record} variant="card-header" />
+          <EditableNodeTitle node={record} />
           <div className="px-1 text-[10px] font-semibold text-brand-petrol">{subtitle}</div>
         </div>
       </div>
@@ -159,7 +156,7 @@ function NodeShellHeader({
           <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
         </button>
 
-        {showCompareToggle && record.image_url ? (
+        {showCompareToggle && record.status === 'completed' && record.image_url ? (
           <button
             type="button"
             onClick={() => toggleCompareNode(record.id)}
@@ -337,7 +334,7 @@ function NodeShellPorts({ inputs, outputs }: NodeShellPortsProps) {
               id={port.id}
               style={{ top: '50%', left: 0 }}
               title={`${port.label} input (1 wire)`}
-              className={`!h-3.5 !w-3.5 !border-2 ${getPortColorClass(port, false)}`}
+              className={`!h-3.5 !w-3.5 !border-2 ${getPortColorClass(port)}`}
             />
             <span className="text-[11px] font-semibold text-white">{port.label}</span>
           </div>
@@ -354,7 +351,7 @@ function NodeShellPorts({ inputs, outputs }: NodeShellPortsProps) {
               id={port.id}
               style={{ top: '50%', right: 0 }}
               title={`${port.label} output`}
-              className={`!h-3.5 !w-3.5 !border-2 ${getPortColorClass(port, true)}`}
+              className={`!h-3.5 !w-3.5 !border-2 ${getPortColorClass(port)}`}
             />
           </div>
         ))}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -13,32 +13,20 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { studioApi } from '../../api/client';
 import {
   CANVAS_NODE_TYPES,
   getNodeDefinition,
-  resolveFlowNodeType,
   type CanvasFlowNode,
 } from '../../nodes/registry';
-import type { SessionGraph } from '../../types/studio';
 import { useStudioStore } from '../../store/useStudioStore';
+import type { SessionGraph } from '../../types/studio';
 import { CanvasNodePalette } from './CanvasNodePalette';
 import { CanvasViewportControls } from './CanvasViewportControls';
-
-function getEdgeStyle(isEdgeSelected: boolean, isSelectedTarget: boolean) {
-  if (isEdgeSelected) {
-    return { stroke: '#01605B', strokeWidth: 3.5 };
-  }
-  if (isSelectedTarget) {
-    return { stroke: '#01605B', strokeWidth: 2.5 };
-  }
-  return { stroke: '#191919', strokeWidth: 1.75 };
-}
+import { buildCanvasFlowEdges, buildCanvasFlowNodes } from './canvasFlowMappers';
 
 function NodeCanvasInner() {
   const activeSession = useStudioStore((s) => s.activeSession);
   const selectNode = useStudioStore((s) => s.selectNode);
-  const selectSession = useStudioStore((s) => s.selectSession);
   const updateNodePositionLocal = useStudioStore((s) => s.updateNodePositionLocal);
   const persistNodePositions = useStudioStore((s) => s.persistNodePositions);
   const autoLayoutCanvas = useStudioStore((s) => s.autoLayoutCanvas);
@@ -49,84 +37,36 @@ function NodeCanvasInner() {
   const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
   const recordHistorySnapshot = useStudioStore((s) => s.recordHistorySnapshot);
 
-  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(new Set());
+  const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<Set<string>>(new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragStartSessionRef = useRef<SessionGraph | null>(null);
-  const prevStoreSelectedIdRef = useRef<string | null | undefined>(undefined);
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getNodes } = useReactFlow();
 
-  useEffect(() => {
-    const storeSelectedId = activeSession?.selected_node_id ?? null;
-    if (prevStoreSelectedIdRef.current === storeSelectedId) return;
-    prevStoreSelectedIdRef.current = storeSelectedId;
-    if (storeSelectedId) {
-      setSelectedNodeIds(new Set([storeSelectedId]));
-    } else {
-      setSelectedNodeIds(new Set());
+  const effectiveSelectedNodeIds = useMemo(() => {
+    const combined = new Set(multiSelectedNodeIds);
+    if (activeSession?.selected_node_id) {
+      combined.add(activeSession.selected_node_id);
     }
-  }, [activeSession?.selected_node_id]);
+    return combined;
+  }, [multiSelectedNodeIds, activeSession?.selected_node_id]);
 
-  const flowNodes: CanvasFlowNode[] = useMemo(() => {
-    if (!activeSession) return [];
-    return activeSession.nodes.map((nodeRecord, index) => {
-      const isNodeSelected =
-        selectedNodeIds.has(nodeRecord.id) || activeSession.selected_node_id === nodeRecord.id;
-      return {
-        id: nodeRecord.id,
-        type: resolveFlowNodeType(nodeRecord.operation),
-        position: nodeRecord.position ?? { x: 80 + index * 420, y: 100 },
-        selected: isNodeSelected,
-        data: {
-          record: nodeRecord,
-          isSelected: isNodeSelected,
-        },
-      };
-    });
-  }, [activeSession, selectedNodeIds]);
+  const flowNodes = useMemo(
+    () => buildCanvasFlowNodes(activeSession, effectiveSelectedNodeIds),
+    [activeSession, effectiveSelectedNodeIds],
+  );
 
-  const flowEdges: Edge[] = useMemo(() => {
-    if (!activeSession) return [];
-    const nodeMap = new Map(activeSession.nodes.map((n) => [n.id, n]));
-
-    return activeSession.edges.map((edge) => {
-      const sourceNode = nodeMap.get(edge.source);
-      const targetNode = nodeMap.get(edge.target);
-
-      const sourceDef = sourceNode ? getNodeDefinition(sourceNode.operation) : null;
-      const targetDef = targetNode ? getNodeDefinition(targetNode.operation) : null;
-
-      const normalizedSourceHandle = sourceDef?.normalizeSourceHandle(edge.source_handle);
-      const normalizedTargetHandle = targetDef?.normalizeTargetHandle(
-        edge.target_handle,
-        sourceNode?.operation,
-      );
-
-      const isEdgeSelected = selectedEdgeIds.has(edge.id);
-      const isSelectedTarget = activeSession.selected_node_id === edge.target;
-
-      return {
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        sourceHandle: normalizedSourceHandle,
-        targetHandle: normalizedTargetHandle,
-        selected: isEdgeSelected,
-        selectable: true,
-        focusable: true,
-        interactionWidth: 24,
-        animated: isEdgeSelected,
-        style: getEdgeStyle(isEdgeSelected, isSelectedTarget),
-      };
-    });
-  }, [activeSession, selectedEdgeIds]);
+  const flowEdges = useMemo(
+    () => buildCanvasFlowEdges(activeSession, selectedEdgeIds),
+    [activeSession, selectedEdgeIds],
+  );
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<CanvasFlowNode>[]) => {
       const finishedDragPositions: Record<string, { x: number; y: number }> = {};
       let selectionChanged = false;
-      const nextSelected = new Set(selectedNodeIds);
+      const nextSelected = new Set(multiSelectedNodeIds);
 
       for (const change of changes) {
         if (change.type === 'position' && change.position) {
@@ -148,7 +88,7 @@ function NodeCanvasInner() {
       }
 
       if (selectionChanged) {
-        setSelectedNodeIds(nextSelected);
+        setMultiSelectedNodeIds(nextSelected);
       }
 
       if (Object.keys(finishedDragPositions).length > 0) {
@@ -161,7 +101,7 @@ function NodeCanvasInner() {
     },
     [
       activeSession,
-      selectedNodeIds,
+      multiSelectedNodeIds,
       updateNodePositionLocal,
       persistNodePositions,
       recordHistorySnapshot,
@@ -178,7 +118,7 @@ function NodeCanvasInner() {
           selectionChanged = true;
           if (change.selected) {
             nextSelected.add(change.id);
-            setSelectedNodeIds(new Set());
+            setMultiSelectedNodeIds(new Set());
             selectNode(null);
           } else {
             nextSelected.delete(change.id);
@@ -225,14 +165,11 @@ function NodeCanvasInner() {
     (deletedNodes: CanvasFlowNode[]) => {
       if (deletedNodes.length === 0) return;
       const deletedSet = new Set(deletedNodes.map((n) => n.id));
-      setSelectedNodeIds(new Set());
+      setMultiSelectedNodeIds(new Set());
       setSelectedEdgeIds(new Set());
-      if (activeSession?.selected_node_id && deletedSet.has(activeSession.selected_node_id)) {
-        prevStoreSelectedIdRef.current = null;
-      }
       void deleteCanvasNodes(Array.from(deletedSet));
     },
-    [activeSession?.selected_node_id, deleteCanvasNodes],
+    [deleteCanvasNodes],
   );
 
   const handleEdgesDelete = useCallback(
@@ -242,8 +179,8 @@ function NodeCanvasInner() {
       );
       for (const edge of edges) {
         if (
-          selectedNodeIds.has(edge.source) ||
-          selectedNodeIds.has(edge.target) ||
+          effectiveSelectedNodeIds.has(edge.source) ||
+          effectiveSelectedNodeIds.has(edge.target) ||
           !currentNodes.has(edge.source) ||
           !currentNodes.has(edge.target)
         ) {
@@ -253,7 +190,7 @@ function NodeCanvasInner() {
       }
       setSelectedEdgeIds(new Set());
     },
-    [disconnectCanvasEdge, selectedNodeIds],
+    [disconnectCanvasEdge, effectiveSelectedNodeIds],
   );
 
   const handleConnectEnd = useCallback(
@@ -272,22 +209,12 @@ function NodeCanvasInner() {
       const isTextParent = parentRecord?.operation === 'text';
       const isImageParent = Boolean(parentRecord?.image_url) && !isTextParent;
 
-      void studioApi
-        .createDraftNode(activeSession.id, {
-          parent_node_id: parentId,
-          source_handle: isTextParent ? 'text' : undefined,
-          target_handle: isTextParent ? 'text' : 'image',
-          model_id: isImageParent ? 'flux-2-turbo-edit' : 'flux-schnell',
-          operation: isImageParent ? 'edit' : 'generate',
-          prompt: isTextParent ? parentRecord?.prompt ?? '' : '',
-          aspect_ratio: '4:5',
-          parameters: {},
-          position: { x: Math.round(dropPos.x), y: Math.round(dropPos.y - 80) },
-        })
-        .then(() => selectSession(activeSession.id))
-        .catch(() => addCanvasDraftNode(parentId, isImageParent ? 'edit' : 'generate'));
+      void addCanvasDraftNode(parentId, isImageParent ? 'edit' : 'generate', {
+        x: Math.round(dropPos.x),
+        y: Math.round(dropPos.y - 80),
+      });
     },
-    [activeSession, screenToFlowPosition, selectSession, addCanvasDraftNode],
+    [activeSession, screenToFlowPosition, addCanvasDraftNode],
   );
 
   async function handleAutoLayout(): Promise<void> {
@@ -303,9 +230,9 @@ function NodeCanvasInner() {
       }
     }
     await autoLayoutCanvas(measuredDimensions);
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       void fitView({ padding: 0.2, duration: 300 });
-    }, 50);
+    });
   }
 
   return (
@@ -341,37 +268,30 @@ function NodeCanvasInner() {
         onNodeClick={(e, node) => {
           setSelectedEdgeIds(new Set());
           if (e.ctrlKey || e.metaKey) {
-            const next = new Set(selectedNodeIds);
-            if (activeSession?.selected_node_id && selectedNodeIds.size === 0) {
-              next.add(activeSession.selected_node_id);
-            }
+            const next = new Set(effectiveSelectedNodeIds);
             if (next.has(node.id)) {
               next.delete(node.id);
             } else {
               next.add(node.id);
             }
-            setSelectedNodeIds(next);
+            setMultiSelectedNodeIds(next);
             const nextPrimary = next.has(node.id)
               ? node.id
               : Array.from(next)[next.size - 1] ?? null;
-            prevStoreSelectedIdRef.current = nextPrimary;
             selectNode(nextPrimary);
           } else {
-            setSelectedNodeIds(new Set([node.id]));
-            prevStoreSelectedIdRef.current = node.id;
+            setMultiSelectedNodeIds(new Set());
             selectNode(node.id);
           }
         }}
         onEdgeClick={(_, edge) => {
-          setSelectedNodeIds(new Set());
-          prevStoreSelectedIdRef.current = null;
+          setMultiSelectedNodeIds(new Set());
           selectNode(null);
           setSelectedEdgeIds(new Set([edge.id]));
         }}
         onPaneClick={() => {
           setSelectedEdgeIds(new Set());
-          setSelectedNodeIds(new Set());
-          prevStoreSelectedIdRef.current = null;
+          setMultiSelectedNodeIds(new Set());
           selectNode(null);
         }}
         multiSelectionKeyCode={['Control', 'Meta']}

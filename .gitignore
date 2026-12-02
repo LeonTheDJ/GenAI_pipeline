@@ -1,6 +1,7 @@
 # Private project documentation & notes
 documentation/interactions.md
 documentation/token_usage_reduction.md
+documentation/presentation.md
 # Environment variables & API keys (e.g. fal.ai key)
 .env
 .env.*

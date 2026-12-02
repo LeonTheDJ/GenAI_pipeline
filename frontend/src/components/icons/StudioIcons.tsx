@@ -230,15 +230,3 @@ export const UpscaleIcon: React.FC<IconProps> = ({ size = 18, className = '', ..
     <path d="M3 9V5a2 2 0 0 1 2-2h4" />
   </svg>
 );
-
-export const StudioToolIcons = {
-  LoadImage: LoadImageIcon,
-  TextPrompt: TextPromptIcon,
-  AddTextStyled: AddTextStyledIcon,
-  RemoveBg: RemoveBgIcon,
-  Upscale: UpscaleIcon,
-  ColorCorrect: ColorCorrectIcon,
-  Blur: BlurIcon,
-  Transform: TransformIcon,
-  BlendImages: BlendImagesIcon,
-};

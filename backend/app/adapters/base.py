@@ -35,6 +35,33 @@ class GenerationOutput(BaseModel):
     aspect_ratio_note: Optional[str] = None
 
 
+def extract_fal_image_entry(raw: dict[str, Any], endpoint: str) -> dict[str, Any]:
+    """Extract the primary image dict ({url, width?, height?}) from heterogeneous fal.ai responses."""
+    image_entry: Optional[dict[str, Any]] = None
+    images = raw.get("images")
+    image_obj = raw.get("image")
+
+    if isinstance(images, list) and images:
+        first = images[0]
+        if isinstance(first, dict):
+            image_entry = first
+        elif isinstance(first, str):
+            image_entry = {"url": first}
+    elif isinstance(image_obj, dict):
+        image_entry = image_obj
+    elif isinstance(image_obj, str):
+        image_entry = {"url": image_obj}
+
+    if not image_entry or not image_entry.get("url"):
+        raise ValueError(f"Unexpected response structure from {endpoint}: missing image URL.")
+    return image_entry
+
+
+def extract_fal_image_url(raw: dict[str, Any], endpoint: str) -> str:
+    """Extract the primary remote image URL string from a fal.ai response."""
+    return str(extract_fal_image_entry(raw, endpoint)["url"])
+
+
 class BaseImageModelAdapter(ABC):
     descriptor: ModelDescriptor
 
@@ -82,22 +109,7 @@ class BaseImageModelAdapter(ABC):
         effective_ratio: AspectRatio,
         ratio_note: Optional[str],
     ) -> GenerationOutput:
-        image_entry: Optional[dict[str, Any]] = None
-        if isinstance(raw.get("images"), list) and raw["images"]:
-            first = raw["images"][0]
-            if isinstance(first, dict):
-                image_entry = first
-            elif isinstance(first, str):
-                image_entry = {"url": first}
-        elif isinstance(raw.get("image"), dict):
-            image_entry = raw["image"]
-        elif isinstance(raw.get("image"), str):
-            image_entry = {"url": raw["image"]}
-
-        if not image_entry or not image_entry.get("url"):
-            raise ValueError(
-                f"Unexpected response structure from {self.descriptor.fal_endpoint}: missing image URL."
-            )
+        image_entry = extract_fal_image_entry(raw, self.descriptor.fal_endpoint)
 
         seed_val = raw.get("seed")
         if seed_val is not None:

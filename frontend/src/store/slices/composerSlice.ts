@@ -1,4 +1,5 @@
 import { studioApi } from '../../api/client';
+import type { SessionGraph } from '../../types/studio';
 import { inferClosestAspectRatio } from '../helpers/aspectRatio';
 import type { ComposerSlice, ComposerState, StudioSliceCreator } from '../types';
 
@@ -10,6 +11,27 @@ export const DEFAULT_COMPOSER: ComposerState = {
   parentNodeId: null,
   parameters: {},
 };
+
+async function finalizeSessionMutation(
+  set: Parameters<StudioSliceCreator<ComposerSlice>>[0],
+  get: Parameters<StudioSliceCreator<ComposerSlice>>[1],
+  previousSession: SessionGraph | null,
+  nextSession: SessionGraph,
+): Promise<void> {
+  const [sessions, budget] = await Promise.all([
+    studioApi.listSessions(),
+    studioApi.getBudget().catch(() => null),
+  ]);
+  if (previousSession) {
+    get().recordHistorySnapshot(previousSession);
+  }
+  set((state) => ({
+    activeSession: nextSession,
+    sessions,
+    budget: budget ?? state.budget,
+    isGenerating: false,
+  }));
+}
 
 export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get) => ({
   composer: DEFAULT_COMPOSER,
@@ -39,7 +61,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
       return { composer: nextComposer };
     }),
 
-  prepareIterationFromNode: (parentNode, _mode) => {
+  prepareIterationFromNode: (parentNode) => {
     const models = get().models;
     const baseAspectRatio = inferClosestAspectRatio(parentNode);
     const defaultModel =
@@ -61,7 +83,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
       },
     });
     if (session) {
-      void studioApi.patchSession(session.id, { selected_node_id: parentNode.id }).catch(() => {});
+      void studioApi.patchSession(session.id, { selected_node_id: parentNode.id }).catch(() => { });
     }
   },
 
@@ -108,19 +130,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
         aspect_ratio: composer.aspectRatio,
         parameters: composer.parameters,
       });
-      const [sessions, budget] = await Promise.all([
-        studioApi.listSessions(),
-        studioApi.getBudget().catch(() => null),
-      ]);
-      if (activeSession) {
-        get().recordHistorySnapshot(activeSession);
-      }
-      set((state) => ({
-        activeSession: res.session,
-        sessions,
-        budget: budget ?? state.budget,
-        isGenerating: false,
-      }));
+      await finalizeSessionMutation(set, get, activeSession, res.session);
     } catch (err) {
       set({
         isGenerating: false,
@@ -138,19 +148,7 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
     set({ isGenerating: true, errorBanner: null });
     try {
       const res = await studioApi.uploadReference(file, activeSession?.id);
-      const [sessions, budget] = await Promise.all([
-        studioApi.listSessions(),
-        studioApi.getBudget().catch(() => null),
-      ]);
-      if (activeSession) {
-        get().recordHistorySnapshot(activeSession);
-      }
-      set((state) => ({
-        activeSession: res.session,
-        sessions,
-        budget: budget ?? state.budget,
-        isGenerating: false,
-      }));
+      await finalizeSessionMutation(set, get, activeSession, res.session);
     } catch (err) {
       set({
         isGenerating: false,

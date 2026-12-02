@@ -2,42 +2,12 @@ import { useEffect, useState } from 'react';
 import { Code2, Columns2, Download, Loader2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
-import { RemoveBgIcon } from '../icons/StudioIcons';
 import { triggerImageDownload } from '../../utils/downloadImage';
+import { extractAlphaMaskDataUrl } from '../../utils/imageProcessing';
+import { RemoveBgIcon } from '../icons/StudioIcons';
 import { ZoomableImageViewer } from '../shared/ZoomableImageViewer';
 
-function extractAlphaMaskDataUrl(srcUrl: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || img.width;
-      canvas.height = img.naturalHeight || img.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        reject(new Error('Could not initialize 2D context for alpha preview'));
-        return;
-      }
-      ctx.drawImage(img, 0, 0);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const data = imageData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const alpha = data[i + 3];
-        data[i] = alpha;
-        data[i + 1] = alpha;
-        data[i + 2] = alpha;
-        data[i + 3] = 255;
-      }
-      ctx.putImageData(imageData, 0, 0);
-      resolve(canvas.toDataURL('image/png'));
-    };
-    img.onerror = () => reject(new Error('Failed to load image for alpha extraction'));
-    img.src = srcUrl;
-  });
-}
-
-export interface StudioHeroStageProps {
+interface StudioHeroStageProps {
   selectedNode: GenerationNode;
   stageParentNode: GenerationNode | null;
   toolPreviewUrl: string | null;

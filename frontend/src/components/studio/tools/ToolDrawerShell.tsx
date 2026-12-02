@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
-import type { GenerationNode } from '../../../types/studio';
 
-export interface ToolDrawerRootProps {
+interface ToolDrawerRootProps {
   children: ReactNode;
 }
 
@@ -10,7 +9,7 @@ function ToolDrawerRoot({ children }: ToolDrawerRootProps) {
   return <div className="flex-1 space-y-4 overflow-y-auto bg-brand-mint p-5">{children}</div>;
 }
 
-export interface ToolDrawerHeaderProps {
+interface ToolDrawerHeaderProps {
   icon: ReactNode;
   title: string;
   subtitle: string;
@@ -40,22 +39,11 @@ function ToolDrawerHeader({ icon, title, subtitle, onClose }: ToolDrawerHeaderPr
   );
 }
 
-export interface ToolDrawerStepNameProps {
-  selectedNode: GenerationNode;
-  visible: boolean;
-}
-
-function ToolDrawerStepName(_props: ToolDrawerStepNameProps) {
-  return null;
-}
-
-export interface ToolDrawerCommitFooterProps {
+interface ToolDrawerCommitFooterProps {
   primaryLabel: string;
   isCommitting: boolean;
   disabled?: boolean;
-  canSaveAsNew?: boolean;
   onCommitPrimary: () => void;
-  onCommitAsNew?: () => void;
 }
 
 function ToolDrawerCommitFooter({
@@ -86,6 +74,5 @@ function ToolDrawerCommitFooter({
 export const ToolDrawerShell = {
   Root: ToolDrawerRoot,
   Header: ToolDrawerHeader,
-  StepName: ToolDrawerStepName,
   CommitFooter: ToolDrawerCommitFooter,
 };
