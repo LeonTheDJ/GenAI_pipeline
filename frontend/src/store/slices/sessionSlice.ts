@@ -1,4 +1,5 @@
 import { studioApi } from '../../api/client';
+import type { AspectRatio, OperationMode } from '../../types/studio';
 import { resolveStudioToolForSession } from '../helpers/studioTool';
 import type { SessionSlice, StudioSliceCreator } from '../types';
 import { DEFAULT_COMPOSER } from './composerSlice';
@@ -41,11 +42,34 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
   selectNode: (nodeId) => {
     const session = get().activeSession;
     if (!session) return;
-    set({
+    const selectedNode = nodeId ? session.nodes.find((n) => n.id === nodeId) : undefined;
+    const isComposerStep =
+      selectedNode &&
+      (selectedNode.operation === 'generate' ||
+        selectedNode.operation === 'edit' ||
+        selectedNode.operation === 'variation');
+
+    set((state) => ({
       activeSession: { ...session, selected_node_id: nodeId },
       activeStudioTool: resolveStudioToolForSession(session, nodeId),
       studioToolForceNew: false,
-    });
+      ...(isComposerStep
+        ? {
+            composer: {
+              ...state.composer,
+              prompt: selectedNode.prompt ?? '',
+              modelId: selectedNode.model_id || state.composer.modelId,
+              operation: selectedNode.operation as OperationMode,
+              aspectRatio: (selectedNode.aspect_ratio as AspectRatio) || state.composer.aspectRatio,
+              parentNodeId:
+                selectedNode.operation === 'generate'
+                  ? null
+                  : (selectedNode.parent_node_id ?? null),
+              parameters: selectedNode.parameters ?? {},
+            },
+          }
+        : {}),
+    }));
     if (nodeId) {
       void studioApi.patchSession(session.id, { selected_node_id: nodeId }).catch(() => { });
     }

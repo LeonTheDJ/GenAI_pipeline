@@ -8,7 +8,6 @@ import {
   RefineQualityDropdown,
 } from '../shared/RefineQualityFields';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
-import { RangeSliderField } from '../ui/RangeSliderField';
 
 interface RefineComposerModelSectionProps {
   activeModel: ModelDescriptor | undefined;
@@ -85,8 +84,6 @@ export function BaseComposerModelSection({
   const visibleModels = models.filter((model) =>
     tierFilter === 'all' ? true : model.cost_tier === tierFilter,
   );
-  const styleParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'style_preset');
-  const strengthParamSpec = activeModel?.advanced_parameters.find((p) => p.key === 'strength');
 
   const tabs: ReadonlyArray<{ id: 'all' | CostTier; label: string }> = [
     { id: 'all', label: `All (${models.length})` },
@@ -173,50 +170,12 @@ export function BaseComposerModelSection({
           </div>
         </div>
 
-        {styleParamSpec ? (
-          <div>
-            <label
-              htmlFor="studio-style-preset"
-              className="block text-xs font-bold uppercase tracking-wide text-brand-muted"
-            >
-              {styleParamSpec.label}
-            </label>
-            <select
-              id="studio-style-preset"
-              value={composer.parameters.style_preset ?? String(styleParamSpec.default ?? '')}
-              onChange={(e) =>
-                updateComposer({
-                  parameters: { ...composer.parameters, style_preset: e.target.value },
-                })
-              }
-              className="mt-1 w-full rounded-btn border border-brand-border bg-white px-3 py-2 text-sm text-brand-ink focus:border-brand-petrol focus:outline-none"
-            >
-              {styleParamSpec.options.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        {strengthParamSpec ? (
-          <RangeSliderField
-            id="studio-strength-slider"
-            label={strengthParamSpec.label}
-            value={composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)}
-            min={strengthParamSpec.min_val ?? 0.1}
-            max={strengthParamSpec.max_val ?? 0.95}
-            step={strengthParamSpec.step ?? 0.05}
-            valueDisplay={(
-              composer.parameters.strength ?? Number(strengthParamSpec.default ?? 0.75)
-            ).toFixed(2)}
-            description={strengthParamSpec.description}
-            onChange={(strength) =>
-              updateComposer({
-                parameters: { ...composer.parameters, strength },
-              })
-            }
+        {activeModel && activeModel.advanced_parameters.length > 0 ? (
+          <ModelParametersForm
+            specs={activeModel.advanced_parameters}
+            values={composer.parameters}
+            showDescriptions
+            onChange={(parameters) => updateComposer({ parameters })}
           />
         ) : null}
       </CollapsibleSection>

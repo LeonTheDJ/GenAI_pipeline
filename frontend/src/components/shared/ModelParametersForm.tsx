@@ -103,7 +103,7 @@ export function ModelParametersForm({
           default: {
             return (
               <div key={spec.key}>
-                <label className="block text-[11px] font-medium text-brand-muted">
+                <label className="block text-[11px] font-medium text-brand-muted [.node-petrol-surface_&]:text-white/90">
                   {spec.label}
                 </label>
                 <input
@@ -112,7 +112,7 @@ export function ModelParametersForm({
                   placeholder="Optional..."
                   onChange={(e) => updateKey(spec.key, e.target.value)}
                   onBlur={onCommit}
-                  className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs"
+                  className="nodrag mt-0.5 w-full rounded border border-brand-border bg-white px-2 py-1 text-xs text-brand-ink"
                 />
               </div>
             );

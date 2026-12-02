@@ -89,10 +89,14 @@ export function StudioComposerSidebar({
       (selectedNode.image_url || selectedNode.source_image_url || selectedNode.parent_node_id),
   );
 
+  const isRefiningFromSelected = Boolean(
+    isRefineMode && selectedNode && composer.parentNodeId === selectedNode.id,
+  );
+
   const isEditingSelectedStep = Boolean(
     selectedNode &&
       !isPromptNewMode &&
-      !isRefineMode &&
+      !isRefiningFromSelected &&
       (!canOpenToolDrawer || (selectedNode.operation === activeStudioTool && !studioToolForceNew)),
   );
 
@@ -274,7 +278,7 @@ export function StudioComposerSidebar({
               />
             ) : (
               <BaseComposerModelSection
-                models={models}
+                models={models.filter((m) => !m.requires_source_image)}
                 activeModel={activeModel}
                 selectedNode={selectedNode}
               />

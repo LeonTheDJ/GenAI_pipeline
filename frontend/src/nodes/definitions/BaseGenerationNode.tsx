@@ -27,8 +27,9 @@ function BaseGenerationNodeView({ record, isSelected }: CanvasNodeViewProps) {
   const { textUpstream } = useResolvedNodeInputs(record);
 
   const modelDesc = models.find((m) => m.id === record.model_id);
-  const budgetModels = models.filter((m) => m.cost_tier === 'budget');
-  const studioModels = models.filter((m) => m.cost_tier === 'studio');
+  const baseModels = models.filter((m) => !m.requires_source_image);
+  const budgetModels = baseModels.filter((m) => m.cost_tier === 'budget');
+  const studioModels = baseModels.filter((m) => m.cost_tier === 'studio');
 
   const subtitle = modelDesc
     ? `${record.model_name} • ${modelDesc.cost_label}`

@@ -42,7 +42,11 @@ export function SessionHistorySidebar({
 
   const studioNodes = [...nodes]
     .filter((n) => n.operation !== 'text')
-    .sort((a, b) => a.step_index - b.step_index || a.label.localeCompare(b.label));
+    .sort(
+      (a, b) =>
+        a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) ||
+        a.step_index - b.step_index,
+    );
   const favoriteCount = studioNodes.filter((n) => Boolean(n.is_favorite)).length;
   const visibleNodes =
     filterTab === 'favorites'
