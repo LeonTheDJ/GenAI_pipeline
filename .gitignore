@@ -5,6 +5,7 @@ documentation/token_usage_reduction.md
 .env
 .env.*
 !.env.example
+threat_model.md
 
 # Node.js / Frontend / Fullstack
 node_modules/

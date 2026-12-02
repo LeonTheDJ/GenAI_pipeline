@@ -65,11 +65,10 @@ export function StudioActionToolbar({
                 setActiveStudioTool(isActive ? 'none' : toolPanel, false);
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
-              isActive
-                ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
-                : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-btn border px-3.5 py-2.5 text-xs font-bold transition disabled:opacity-50 ${isActive
+              ? 'border-brand-petrol bg-brand-mint text-brand-petrol ring-1 ring-brand-petrol'
+              : 'border-brand-border bg-white text-brand-ink hover:border-brand-petrol'
+              }`}
           >
             {Icon ? <Icon size={15} className="text-brand-petrol" /> : null}
             <span>{toolDef.studioToolbarLabel ?? toolDef.title}</span>

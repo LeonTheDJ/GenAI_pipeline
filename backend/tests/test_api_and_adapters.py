@@ -729,3 +729,30 @@ def test_dual_image_and_text_wiring_and_text_only_model_validation(
         assert res.status_code == 200
         assert captured_calls[-1]["arguments"]["prompt"] == "Restyle as a comic book illustration"
         assert captured_calls[-1]["arguments"]["image_url"].startswith("data:image/png;base64,")
+
+
+def test_spa_static_serving_and_api_404_isolation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    dist_dir = tmp_path / "dist"
+    static_dir = dist_dir / "static"
+    static_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>SPA Root</body></html>", encoding="utf-8")
+    (static_dir / "app.js").write_text("console.log('ok');", encoding="utf-8")
+
+    monkeypatch.setattr(config_module, "BACKEND_DIR", tmp_path)
+    monkeypatch.setenv("FRONTEND_DIST_DIR", str(dist_dir))
+    config_module.get_settings.cache_clear()
+    try:
+        app = create_app()
+        with TestClient(app) as client:
+            assert client.get("/").status_code == 200
+            assert "SPA Root" in client.get("/").text
+            assert client.get("/some/client/route").status_code == 200
+            assert "SPA Root" in client.get("/some/client/route").text
+            assert client.get("/static/app.js").status_code == 200
+            assert client.get("/api/nonexistent").status_code == 404
+            assert client.get("/assets/missing.png").status_code == 404
+    finally:
+        config_module.get_settings.cache_clear()
