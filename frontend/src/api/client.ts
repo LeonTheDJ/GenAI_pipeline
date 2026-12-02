@@ -165,6 +165,18 @@ export const studioApi = {
     return handleResponse<SessionGraph>(resp);
   },
 
+  restoreSession: async (
+    sessionId: string,
+    payload: Pick<SessionGraph, 'nodes' | 'edges' | 'selected_node_id'>,
+  ): Promise<SessionGraph> => {
+    const resp = await fetch(`${API_BASE}/api/sessions/${sessionId}/restore`, {
+      method: 'PUT',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<SessionGraph>(resp);
+  },
+
   createDraftNode: async (
     sessionId: string,
     payload: {

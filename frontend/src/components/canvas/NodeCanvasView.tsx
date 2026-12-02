@@ -20,6 +20,7 @@ import {
   resolveFlowNodeType,
   type CanvasFlowNode,
 } from '../../nodes/registry';
+import type { SessionGraph } from '../../types/studio';
 import { useStudioStore } from '../../store/useStudioStore';
 import { CanvasNodePalette } from './CanvasNodePalette';
 import { CanvasViewportControls } from './CanvasViewportControls';
@@ -46,11 +47,13 @@ function NodeCanvasInner() {
   const disconnectCanvasEdge = useStudioStore((s) => s.disconnectCanvasEdge);
   const deleteCanvasNode = useStudioStore((s) => s.deleteCanvasNode);
   const uploadReferenceFile = useStudioStore((s) => s.uploadReferenceFile);
+  const recordHistorySnapshot = useStudioStore((s) => s.recordHistorySnapshot);
 
   const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(new Set());
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragStartSessionRef = useRef<SessionGraph | null>(null);
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, getNodes } = useReactFlow();
 
   useEffect(() => {
@@ -121,6 +124,9 @@ function NodeCanvasInner() {
 
       for (const change of changes) {
         if (change.type === 'position' && change.position) {
+          if (change.dragging && !dragStartSessionRef.current && activeSession) {
+            dragStartSessionRef.current = structuredClone(activeSession);
+          }
           updateNodePositionLocal(change.id, change.position);
           if (!change.dragging) {
             finishedDragPositions[change.id] = change.position;
@@ -140,10 +146,20 @@ function NodeCanvasInner() {
       }
 
       if (Object.keys(finishedDragPositions).length > 0) {
+        if (dragStartSessionRef.current) {
+          recordHistorySnapshot(dragStartSessionRef.current);
+          dragStartSessionRef.current = null;
+        }
         void persistNodePositions(finishedDragPositions);
       }
     },
-    [selectedNodeIds, updateNodePositionLocal, persistNodePositions],
+    [
+      activeSession,
+      selectedNodeIds,
+      updateNodePositionLocal,
+      persistNodePositions,
+      recordHistorySnapshot,
+    ],
   );
 
   const handleEdgesChange = useCallback(

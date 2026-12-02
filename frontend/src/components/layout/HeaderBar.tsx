@@ -7,8 +7,10 @@ import {
   GitBranch,
   LayoutTemplate,
   Plus,
+  Redo2,
   RefreshCw,
   Settings,
+  Undo2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 
@@ -28,6 +30,11 @@ export function HeaderBar() {
   const addCanvasDraftNode = useStudioStore((s) => s.addCanvasDraftNode);
   const refreshWorkspace = useStudioStore((s) => s.refreshWorkspace);
   const isRefreshingUi = useStudioStore((s) => s.isRefreshingUi);
+  const canUndo = useStudioStore((s) => s.historyPast.length > 0 || s.pendingEditSnapshot !== null);
+  const canRedo = useStudioStore((s) => s.historyFuture.length > 0);
+  const isRestoringHistory = useStudioStore((s) => s.isRestoringHistory);
+  const undo = useStudioStore((s) => s.undo);
+  const redo = useStudioStore((s) => s.redo);
 
   const [creatingSession, setCreatingSession] = useState(false);
   const [newSessionTitle, setNewSessionTitle] = useState('');
@@ -220,6 +227,29 @@ export function HeaderBar() {
             />
             <span>Refresh UI</span>
           </button>
+
+          <div className="flex items-center gap-1" role="group" aria-label="Undo and Redo">
+            <button
+              type="button"
+              disabled={!canUndo || isRestoringHistory}
+              onClick={() => void undo()}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo (Ctrl+Z)"
+              className="inline-flex items-center justify-center rounded-btn border border-brand-border bg-brand-canvas/60 p-1.5 text-brand-ink shadow-sm transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Undo2 className="h-3.5 w-3.5 text-brand-petrol" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo || isRestoringHistory}
+              onClick={() => void redo()}
+              title="Redo (Ctrl+Shift+Z)"
+              aria-label="Redo (Ctrl+Shift+Z)"
+              className="inline-flex items-center justify-center rounded-btn border border-brand-border bg-brand-canvas/60 p-1.5 text-brand-ink shadow-sm transition hover:border-brand-petrol hover:bg-brand-mintSoft disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Redo2 className="h-3.5 w-3.5 text-brand-petrol" />
+            </button>
+          </div>
         </nav>
 
         {/* Right contextual controls: Session switcher + Node Canvas / Compare actions */}

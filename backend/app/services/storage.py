@@ -13,6 +13,7 @@ from app.schemas.generation import (
     NodePosition,
     SessionGraph,
     SessionPatchRequest,
+    SessionRestoreRequest,
     SessionSummary,
 )
 
@@ -155,6 +156,25 @@ class SessionStorageService:
             for node in session.nodes:
                 if node.id in patch.node_positions:
                     node.position = patch.node_positions[node.id]
+        return self.save_session(session)
+
+    def restore_session(
+        self, session_id: str, payload: SessionRestoreRequest
+    ) -> Optional[SessionGraph]:
+        session = self.get_session(session_id)
+        if not session:
+            return None
+        restored_nodes = [
+            node.model_copy(update={"session_id": session.id}) for node in payload.nodes
+        ]
+        max_step = max((n.step_index for n in restored_nodes), default=0)
+        session.nodes = restored_nodes
+        session.edges = list(payload.edges)
+        session.selected_node_id = payload.selected_node_id
+        session.next_step_index = max(
+            payload.next_step_index or session.next_step_index,
+            max_step + 1,
+        )
         return self.save_session(session)
 
     def delete_session(self, session_id: str) -> bool:

@@ -26,6 +26,7 @@ from app.schemas.generation import (
     SessionCreateRequest,
     SessionGraph,
     SessionPatchRequest,
+    SessionRestoreRequest,
     SessionSummary,
     UnifiedGenerationRequest,
     UpscaleRequest,
@@ -129,6 +130,14 @@ async def get_session(session_id: str) -> SessionGraph:
 @router.patch("/sessions/{session_id}", response_model=SessionGraph)
 async def patch_session(session_id: str, req: SessionPatchRequest) -> SessionGraph:
     updated = session_storage.patch_session(session_id, req)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return updated
+
+
+@router.put("/sessions/{session_id}/restore", response_model=SessionGraph)
+async def restore_session(session_id: str, req: SessionRestoreRequest) -> SessionGraph:
+    updated = session_storage.restore_session(session_id, req)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
     return updated

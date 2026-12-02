@@ -46,6 +46,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         parameters:
           operation === 'edit' && modelId === 'fast-lightning-img2img' ? { strength: 0.75 } : {},
       });
+      get().recordHistorySnapshot();
       set({ activeSession: res.session, errorBanner: null });
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not create node.' });
@@ -71,6 +72,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
         baked_image_data_url: opts.bakedImageDataUrl ?? null,
         position: opts.position ?? null,
       });
+      get().recordHistorySnapshot();
       set({ activeSession: res.session, errorBanner: null });
       return res.node;
     } catch (err) {
@@ -104,6 +106,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
     }
 
     const resolvedHandle = resolution.handle;
+    get().recordHistorySnapshot();
     set({
       activeSession: applyOptimisticConnect(
         activeSession,
@@ -149,6 +152,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
   disconnectCanvasEdge: async (edgeId) => {
     const { activeSession } = get();
     if (!activeSession) return;
+    get().recordHistorySnapshot();
     set({ activeSession: applyOptimisticDisconnect(activeSession, edgeId) });
     try {
       const updated = await studioApi.disconnectEdge(activeSession.id, edgeId);
@@ -162,6 +166,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
     const { activeSession } = get();
     if (!activeSession) return;
     get().updateLocalNodeData(nodeId, { tool_params: toolParams });
+    get().recordHistorySnapshot();
     try {
       const res = await studioApi.updateNode(activeSession.id, nodeId, {
         tool_params: toolParams,
@@ -176,17 +181,22 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
     }
   },
 
-  updateLocalNodeData: (nodeId, patch) =>
+  updateLocalNodeData: (nodeId, patch) => {
+    get().capturePendingEditSnapshot();
     set((state) => {
       if (!state.activeSession) return state;
       return {
         activeSession: applyLocalNodePatch(state.activeSession, state.models, nodeId, patch),
       };
-    }),
+    });
+  },
 
   persistNodePatch: async (nodeId) => {
-    const { activeSession } = get();
+    const { activeSession, pendingEditSnapshot } = get();
     if (!activeSession) return;
+    if (pendingEditSnapshot) {
+      get().recordHistorySnapshot();
+    }
     const node = activeSession.nodes.find((n) => n.id === nodeId);
     if (!node) return;
     try {
@@ -242,6 +252,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
   autoLayoutCanvas: async (measuredDimensions) => {
     const { activeSession } = get();
     if (!activeSession || activeSession.nodes.length === 0) return;
+    get().recordHistorySnapshot();
     const positions = computeDagrePositions(
       activeSession.nodes,
       activeSession.edges,
@@ -261,6 +272,7 @@ export const createCanvasGraphSlice: StudioSliceCreator<CanvasGraphSlice> = (set
   deleteCanvasNode: async (nodeId) => {
     const { activeSession } = get();
     if (!activeSession) return;
+    get().recordHistorySnapshot();
     const remainingNodes = activeSession.nodes.filter((n) => n.id !== nodeId);
     const remainingEdges = activeSession.edges.filter(
       (e) => e.source !== nodeId && e.target !== nodeId,

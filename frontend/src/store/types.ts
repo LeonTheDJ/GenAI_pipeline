@@ -155,10 +155,24 @@ export interface NodeExecutionSlice {
   runCanvasNode: (nodeId: string) => Promise<void>;
 }
 
+export interface HistorySlice {
+  historyPast: SessionGraph[];
+  historyFuture: SessionGraph[];
+  pendingEditSnapshot: SessionGraph | null;
+  isRestoringHistory: boolean;
+
+  capturePendingEditSnapshot: () => void;
+  recordHistorySnapshot: (snapshot?: SessionGraph | null) => void;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  clearHistory: () => void;
+}
+
 export type StudioStore = WorkspaceSlice &
   SessionSlice &
   ComposerSlice &
   CanvasGraphSlice &
-  NodeExecutionSlice;
+  NodeExecutionSlice &
+  HistorySlice;
 
 export type StudioSliceCreator<T> = StateCreator<StudioStore, [], [], T>;

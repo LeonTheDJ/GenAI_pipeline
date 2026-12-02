@@ -20,6 +20,7 @@ async function executeToolAction(
   try {
     const res = await request(activeSession.id);
     const budget = await studioApi.getBudget().catch(() => null);
+    get().recordHistorySnapshot(activeSession);
     set((state) => ({
       activeSession: res.session,
       budget: budget ?? state.budget,
@@ -120,6 +121,8 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
       return;
     }
 
+    const preRunSnapshot = structuredClone(activeSession);
+
     set({
       errorBanner: null,
       isGenerating: true,
@@ -149,6 +152,7 @@ export const createNodeExecutionSlice: StudioSliceCreator<NodeExecutionSlice> = 
         studioApi.listSessions(),
         studioApi.getBudget().catch(() => null),
       ]);
+      get().recordHistorySnapshot(preRunSnapshot);
       set((state) => ({
         activeSession: res.session,
         sessions,

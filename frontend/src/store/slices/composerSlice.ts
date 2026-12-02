@@ -107,6 +107,9 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
         studioApi.listSessions(),
         studioApi.getBudget().catch(() => null),
       ]);
+      if (activeSession) {
+        get().recordHistorySnapshot(activeSession);
+      }
       set((state) => ({
         activeSession: res.session,
         sessions,
@@ -134,6 +137,9 @@ export const createComposerSlice: StudioSliceCreator<ComposerSlice> = (set, get)
         studioApi.listSessions(),
         studioApi.getBudget().catch(() => null),
       ]);
+      if (activeSession) {
+        get().recordHistorySnapshot(activeSession);
+      }
       set((state) => ({
         activeSession: res.session,
         sessions,

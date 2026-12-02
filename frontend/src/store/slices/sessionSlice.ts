@@ -17,6 +17,7 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
         compareNodeIds: [],
         composer: { ...get().composer, parentNodeId: null, operation: 'generate' },
       });
+      get().clearHistory();
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not load session.' });
     }
@@ -32,6 +33,7 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
         compareNodeIds: [],
         composer: { ...DEFAULT_COMPOSER, modelId: get().composer.modelId },
       });
+      get().clearHistory();
     } catch (err) {
       set({ errorBanner: err instanceof Error ? err.message : 'Could not create session.' });
     }

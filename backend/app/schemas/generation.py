@@ -181,6 +181,13 @@ class SessionPatchRequest(BaseModel):
     node_positions: Optional[dict[str, NodePosition]] = None
 
 
+class SessionRestoreRequest(BaseModel):
+    nodes: list[GenerationNode] = Field(default_factory=list)
+    edges: list[LineageEdge] = Field(default_factory=list)
+    selected_node_id: Optional[str] = None
+    next_step_index: Optional[int] = Field(default=None, ge=1)
+
+
 class GenerationResponse(BaseModel):
     node: GenerationNode
     session: SessionGraph
