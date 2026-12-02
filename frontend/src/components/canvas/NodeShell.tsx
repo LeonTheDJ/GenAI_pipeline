@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
-import { ArrowRight, Check, GitBranchPlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, Download, GitBranchPlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react';
 import type { PortSpec } from '../../nodes/baseNode';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatDefaultStepDescription, type GenerationNode } from '../../types/studio';
@@ -228,33 +228,47 @@ function NodeShellImagePreview({
 
   if (imageSrc) {
     return (
-      <div className="relative overflow-hidden rounded-btn border border-brand-border bg-brand-canvas">
-        <img
-          src={imageSrc}
-          alt={record.label}
-          className={`${imgHeightClass} w-full object-contain`}
-          style={checkerboard ? CHECKERBOARD_STYLE : undefined}
-        />
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPreviewModalImage({
-              src: imageSrc,
-              title: `${record.label} • Step #${record.step_index}`,
-            });
-          }}
-          aria-label="Open full scale image viewer"
-          title="Open full scale viewer"
-          className="nodrag absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded bg-black/65 text-white transition hover:bg-brand-petrol"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
-        {badge ? (
-          <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-            {badge}
-          </span>
-        ) : null}
+      <div className="space-y-1">
+        <div className="relative overflow-hidden rounded-btn border border-brand-border bg-brand-canvas">
+          <img
+            src={imageSrc}
+            alt={record.label}
+            className={`${imgHeightClass} w-full object-contain`}
+            style={checkerboard ? CHECKERBOARD_STYLE : undefined}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreviewModalImage({
+                src: imageSrc,
+                title: `${record.label} • Step #${record.step_index}`,
+              });
+            }}
+            aria-label="Open full scale image viewer"
+            title="Open full scale viewer"
+            className="nodrag absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded bg-black/65 text-white transition hover:bg-brand-petrol"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          {badge ? (
+            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+              {badge}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex justify-end">
+          <a
+            href={imageSrc}
+            download={`${record.id}.png`}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Download image"
+            title="Download image"
+            className="nodrag inline-flex h-6 w-6 items-center justify-center rounded border border-white/25 bg-white/15 text-white transition hover:bg-white hover:text-brand-petrol"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
     );
   }
