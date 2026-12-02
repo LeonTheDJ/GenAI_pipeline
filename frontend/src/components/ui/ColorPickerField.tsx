@@ -8,7 +8,7 @@ interface ColorPickerFieldProps {
   title?: string;
 }
 
-const THROTTLE_MS = 150;
+const THROTTLE_MS = 250;
 
 export function ColorPickerField({
   value,
