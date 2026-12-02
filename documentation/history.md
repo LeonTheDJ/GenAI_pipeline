@@ -26,4 +26,7 @@
 Also the skill "react-flow-canvas" that asured a good quality implementation of the nodes in the canvas view.
 21. After that I discussed with gemini, the pros and cons of the data storage used in our app. We decided to not save the data in the browser local storag but to leave it like it is. After that I also refactored the backend useStudioStore.ts by breaking it apart into smaller slices, so that we can work better.
 22. The color picker in the Add Styled Text node was very slow in performance. I decided to give it a throttle, so the live update does not happens every tick but every few milliseconds. This way we now have a performant color picker that is also reponsive and can be reused thanks to our well refactored code.
-23. Upscle image implementiert. Zugrunde liegen dort andere Modelle als bisher, da die bisherigen keine upscale funktion liefern.
+23. Upsacle image implementiert. Zugrunde liegen dort andere Modelle als bisher, da die bisherigen keine upscale funktion liefern.
+24. Reworked UI styling with introduced corporate colors in  tailwind.config.js
+25. Enabled a nice way to deploy the app. At first I wanted to deploy it to use docker but decided to add a setup.bat file for initialising the repo by installing all missing programming languages etc.
+ 

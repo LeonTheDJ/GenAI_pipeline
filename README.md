@@ -77,96 +77,58 @@ Developed using **Antigravity** (AI IDE & coding agent) paired with custom works
 
 ## Setup & Execution
 
-### Option 1: Windows One-Click Launcher (`start.bat` — Recommended on Windows)
+### Option 1: Quick Local Setup (Windows, macOS, Linux)
 
-No manual Python or Node.js installation required:
+#### Windows
 ```powershell
 git clone <repo-url>
 cd GenAI_pipeline
-.\start.bat
+.\setup.bat
 ```
-*(Or simply double-click `start.bat` in Windows Explorer.)*
+`setup.bat` automatically creates `backend/.env`, installs Python 3.11 (via `uv` + `winget` if needed) and Node.js LTS (if needed), installs all dependencies, and builds `frontend/dist`.
 
-`start.bat` automatically:
-1. Creates `backend/.env` from `backend/.env.example` if missing.
-2. Installs `uv` via `winget` (if needed), creates a Python 3.11 `.venv`, and installs `backend/requirements.txt`.
-3. Installs Node.js LTS via `winget` (if needed) and builds `frontend/dist`.
-4. Starts the app at **`http://localhost:8000`** and opens your browser. Enter your `fal.ai` API key in the web UI Settings modal (or edit `backend/.env`).
+- **Start dev servers:** `start_dev.cmd` (opens `http://localhost:5173`, API docs at `http://localhost:8000/docs`)
+- **Stop dev servers:** `stop_dev.cmd`
 
----
+#### macOS / Linux
 
-### Option 2: Docker (Linux, macOS, Windows)
+> [!NOTE]
+> Primary development and testing for this prototype are done on Windows. The macOS/Linux steps below are provided as a best-effort reference, have **not** been tested, and are not guaranteed to work out of the box.
 
-Requires **Docker** and a **`fal.ai` API Key** (which can also be entered directly in the web UI after startup).
-
-#### A. Run the pre-built image from GitHub Container Registry (`ghcr.io`)
-```bash
-docker run -p 8000:8000 -v genai_data:/app/backend/data ghcr.io/<owner>/<repo>:latest
-```
-Open **`http://localhost:8000`** in your browser. All session history, generated images, and background-removal model caches are persisted locally in the `genai_data` Docker volume. You can optionally pass `-e FAL_KEY=your_fal_api_key_here` or enter your key in the UI Settings modal.
-
-#### B. Build and run from a cloned repository (`docker compose`)
 ```bash
 git clone <repo-url>
 cd GenAI_pipeline
-# Optional: set FAL_KEY in .env (or enter it in the web UI)
-docker compose up --build
-```
-Open **`http://localhost:8000`** in your browser. Local sessions and assets are persisted in `./backend/data`.
+cp backend/.env.example backend/.env
 
----
-
-### Option 2: Native Local Development (with Live Reload)
-
-#### Prerequisites
-- **Python 3.11 or 3.12** (recommended for `rembg[cpu]` / `onnxruntime` wheel compatibility)
-- **Node.js 18+ & npm**
-- A **`fal.ai` API Key**
-
-#### 1. Configure Environment (`.env`)
-Copy `backend/.env.example` to `backend/.env` (or root `.env`) and insert your key:
-
-* **Linux / macOS:**
-  ```bash
-  cp backend/.env.example backend/.env
-  ```
-* **Windows (PowerShell):**
-  ```powershell
-  Copy-Item backend\.env.example backend\.env
-  ```
-
-Edit `backend/.env`:
-```env
-FAL_KEY=your_fal_api_key_here
-```
-
-*(Note: You can also start the app without editing `.env` and enter or swap your `fal.ai` API key anytime inside the web UI via the top-right **API Key Configured / Settings** button.)*
-
-#### 2. Install Dependencies
-
-**Backend (Linux / macOS):**
-```bash
+# Backend (Terminal 1)
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
+uvicorn app.main:app --reload --port 8000
 
-**Backend (Windows PowerShell):**
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-**Frontend (all platforms):**
-```bash
+# Frontend (Terminal 2)
 cd frontend
 npm install
+npm run dev
 ```
+Open **`http://localhost:5173`** in your browser (FastAPI Swagger docs at `http://localhost:8000/docs`).
 
-#### 3. Run Automated Tests (Spends 0.00 EUR API Budget)
+*(Note: You can enter or swap your `fal.ai` API key anytime inside the web UI via the top-right **API Key Configured / Settings** button, or set `FAL_KEY=...` in `backend/.env`.)*
+
+---
+
+### Option 2: Windows Desktop App (`GenAIStudio.exe`)
+
+Package the app into a standalone native desktop window (`pywebview` + FastAPI + bundled `frontend/dist`):
+```powershell
+.\build_desktop.bat
+```
+Output: `dist\GenAIStudio\GenAIStudio.exe` (stores user sessions and assets in `%LOCALAPPDATA%\GenAIStudio\data`).
+
+---
+
+### Run Automated Tests (Spends 0.00 EUR API Budget)
 * **Linux / macOS:**
   ```bash
   cd backend
@@ -175,19 +137,5 @@ npm install
 * **Windows (PowerShell):**
   ```powershell
   cd backend
-  .\.venv\Scripts\pytest -v
+  .\.venv\Scripts\pytest.exe -v
   ```
-
-#### 4. Start the Application Locally
-
-* **Linux / macOS (one-command launcher):**
-  ```bash
-  chmod +x start_dev.sh
-  ./start_dev.sh
-  ```
-* **Windows (one-command PowerShell launcher):**
-  ```powershell
-  .\start_dev.ps1
-  ```
-
-Open **`http://localhost:5173`** in your browser (FastAPI interactive Swagger docs are available at `http://localhost:8000/docs`).
