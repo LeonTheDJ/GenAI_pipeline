@@ -96,6 +96,7 @@ export interface SessionSlice {
 
   selectSession: (sessionId: string) => Promise<void>;
   createNewSession: (name: string) => Promise<void>;
+  deleteSession: (sessionId: string) => Promise<void>;
   selectNode: (nodeId: string | null) => void;
 }
 

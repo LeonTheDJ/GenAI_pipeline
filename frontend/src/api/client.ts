@@ -142,6 +142,14 @@ export const studioApi = {
     return handleResponse<SessionGraph>(resp);
   },
 
+  deleteSession: async (sessionId: string): Promise<{ deleted: boolean }> => {
+    const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}`, {
+      method: 'DELETE',
+      headers: buildHeaders(false),
+    });
+    return handleResponse<{ deleted: boolean }>(resp);
+  },
+
   getSession: async (sessionId: string): Promise<SessionGraph> => {
     const resp = await fetchWithTimeout(`${API_BASE}/api/sessions/${sessionId}`, {
       headers: buildHeaders(false),

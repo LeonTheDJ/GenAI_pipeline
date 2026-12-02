@@ -39,6 +39,32 @@ export const createSessionSlice: StudioSliceCreator<SessionSlice> = (set, get) =
     }
   },
 
+  deleteSession: async (sessionId) => {
+    try {
+      await studioApi.deleteSession(sessionId);
+      const sessions = await studioApi.listSessions();
+      const currentActiveId = get().activeSession?.id;
+      const nextSessionId =
+        currentActiveId && currentActiveId !== sessionId && sessions.some((s) => s.id === currentActiveId)
+          ? currentActiveId
+          : sessions[0]?.id;
+      const nextSession = nextSessionId ? await studioApi.getSession(nextSessionId) : null;
+      set({
+        sessions,
+        activeSession: nextSession,
+        compareNodeIds: [],
+        activeStudioTool: nextSession
+          ? resolveStudioToolForSession(nextSession, nextSession.selected_node_id)
+          : undefined,
+        studioToolForceNew: false,
+        composer: { ...DEFAULT_COMPOSER, modelId: get().composer.modelId },
+      });
+      get().clearHistory();
+    } catch (err) {
+      set({ errorBanner: err instanceof Error ? err.message : 'Could not delete session.' });
+    }
+  },
+
   selectNode: (nodeId) => {
     const session = get().activeSession;
     if (!session) return;
