@@ -14,7 +14,13 @@ from app.adapters.upscale import (
     UPSCALE_MODELS,
     upscale_image_fal,
 )
-from app.core.security import KeyStatusResponse, inspect_key_status, resolve_fal_key
+from app.core.security import (
+    KeyStatusResponse,
+    has_valid_fal_key_format,
+    inspect_key_status,
+    normalize_fal_key,
+    resolve_fal_key,
+)
 from app.schemas.generation import (
     DraftNodeCreateRequest,
     DraftNodeUpdateRequest,
@@ -149,16 +155,39 @@ def _record_completed_generation(session_id: str, node: GenerationNode) -> None:
     )
 
 
+def _format_fal_error(exc: Exception) -> str:
+    msg = str(exc)
+    lower = msg.lower()
+    if any(
+        token in lower
+        for token in (
+            "authentication is required",
+            "authentification is required",
+            "unauthorized",
+            "invalid credentials",
+            "401",
+        )
+    ):
+        return (
+            f"{msg} Please verify your fal.ai API key in API Key Settings "
+            "(format: key_id:key_secret, without 'FAL_KEY=' or 'Key ' prefix) "
+            "or in backend/.env."
+        )
+    return msg
+
+
 def _mark_node_failed(
     session: SessionGraph,
     node: GenerationNode,
     start_ts: float,
     exc: Exception,
-) -> None:
+) -> str:
+    formatted = _format_fal_error(exc)
     node.status = "error"
-    node.error_message = str(exc)
+    node.error_message = formatted
     node.duration_ms = int((time.perf_counter() - start_ts) * 1000)
     session_storage.save_session(session)
+    return formatted
 
 
 def _resolve_tool_source(
@@ -261,6 +290,15 @@ async def verify_api_key(
     x_fal_key: Optional[str] = Header(default=None, alias="X-Fal-Key"),
 ) -> KeyStatusResponse:
     candidate = body.api_key if body.api_key is not None else x_fal_key
+    normalized_candidate = normalize_fal_key(candidate)
+    if normalized_candidate and not has_valid_fal_key_format(normalized_candidate):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Invalid fal.ai API key format. Expected 'key_id:key_secret' "
+                "(without 'FAL_KEY=' or 'Key ' prefix)."
+            ),
+        )
     status_info = inspect_key_status(candidate)
     if not status_info.configured:
         raise HTTPException(
@@ -672,10 +710,10 @@ async def generate_image(
         _record_completed_generation(session.id, target_node)
         return GenerationResponse(node=target_node, session=session)
     except Exception as exc:
-        _mark_node_failed(session, target_node, start_ts, exc)
+        formatted = _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Model generation failed ({adapter.descriptor.name}): {exc}",
+            detail=f"Model generation failed ({adapter.descriptor.name}): {formatted}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)
@@ -793,10 +831,10 @@ async def tool_remove_background(
         _record_completed_generation(session.id, target_node)
         return GenerationResponse(node=target_node, session=session)
     except Exception as exc:
-        _mark_node_failed(session, target_node, start_ts, exc)
+        formatted = _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Background removal failed: {exc}",
+            detail=f"Background removal failed: {formatted}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)
@@ -873,10 +911,10 @@ async def tool_upscale_image(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        _mark_node_failed(session, target_node, start_ts, exc)
+        formatted = _mark_node_failed(session, target_node, start_ts, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Image upscale failed: {exc}",
+            detail=f"Image upscale failed: {formatted}",
         ) from exc
     finally:
         ACTIVE_RUNNING_NODES.discard(target_node.id)

@@ -35,14 +35,19 @@ echo [2/3] Installing desktop build dependencies...
 if not exist "backend\.venv\Scripts\python.exe" (
     where uv >nul 2>nul
     if errorlevel 1 (
-        echo [Error] backend\.venv not found and 'uv' is not installed. Run start.bat first or install Python 3.11+.
+        echo [Error] backend\.venv not found and 'uv' is not installed. Run setup.bat first or install Python 3.11+.
         pause
         exit /b 1
     )
     uv venv --python 3.11 "backend\.venv"
 )
 
-"backend\.venv\Scripts\python.exe" -m pip install -r "backend\requirements-desktop.txt"
+where uv >nul 2>nul
+if not errorlevel 1 (
+    uv pip install --python "backend\.venv\Scripts\python.exe" -r "backend\requirements-desktop.txt"
+) else (
+    "backend\.venv\Scripts\python.exe" -m pip install -r "backend\requirements-desktop.txt"
+)
 if errorlevel 1 (
     echo [Error] Failed to install desktop build dependencies.
     pause

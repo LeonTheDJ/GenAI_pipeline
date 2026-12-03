@@ -15,9 +15,37 @@ import type {
 const API_BASE = '';
 const CUSTOM_KEY_STORAGE_KEY = 'genai_studio_custom_fal_key';
 
+export function normalizeFalKey(raw: string): string {
+  let cleaned = raw.trim();
+  if (cleaned.toUpperCase().startsWith('FAL_KEY=')) {
+    cleaned = cleaned.slice('FAL_KEY='.length).trim();
+  }
+  if (
+    cleaned.length >= 2 &&
+    ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'")))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  const lower = cleaned.toLowerCase();
+  if (lower.startsWith('key ')) {
+    cleaned = cleaned.slice(4).trim();
+  } else if (lower.startsWith('bearer ')) {
+    cleaned = cleaned.slice(7).trim();
+  }
+  if (
+    cleaned.length >= 2 &&
+    ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'")))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned;
+}
+
 export function getStoredCustomKey(): string {
   try {
-    return sessionStorage.getItem(CUSTOM_KEY_STORAGE_KEY) ?? '';
+    return normalizeFalKey(sessionStorage.getItem(CUSTOM_KEY_STORAGE_KEY) ?? '');
   } catch {
     return '';
   }
@@ -25,7 +53,7 @@ export function getStoredCustomKey(): string {
 
 export function setStoredCustomKey(key: string): void {
   try {
-    const trimmed = key.trim();
+    const trimmed = normalizeFalKey(key);
     if (trimmed) {
       sessionStorage.setItem(CUSTOM_KEY_STORAGE_KEY, trimmed);
     } else {
@@ -41,7 +69,9 @@ function buildHeaders(includeJson = true, explicitKey?: string): HeadersInit {
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
   }
-  const activeKey = (explicitKey !== undefined ? explicitKey : getStoredCustomKey()).trim();
+  const activeKey = normalizeFalKey(
+    explicitKey !== undefined ? explicitKey : getStoredCustomKey(),
+  );
   if (activeKey) {
     headers['X-Fal-Key'] = activeKey;
   }

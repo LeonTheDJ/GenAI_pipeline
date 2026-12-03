@@ -748,3 +748,47 @@ def test_spa_static_serving_and_api_404_isolation(
             assert client.get("/assets/missing.png").status_code == 404
     finally:
         config_module.get_settings.cache_clear()
+
+
+def test_api_key_normalization_and_verify_format(test_client: TestClient):
+    from app.core.security import normalize_fal_key
+
+    assert normalize_fal_key('  FAL_KEY="my_id:my_secret"  ') == "my_id:my_secret"
+    assert normalize_fal_key("Key my_id:my_secret") == "my_id:my_secret"
+    assert normalize_fal_key("Bearer my_id:my_secret") == "my_id:my_secret"
+
+    bad = test_client.post("/api/settings/verify-key", json={"api_key": "missing_colon_key"})
+    assert bad.status_code == 400
+    assert "key_id:key_secret" in bad.json()["detail"]
+
+    good = test_client.post("/api/settings/verify-key", json={"api_key": 'FAL_KEY="abc123:secret789"'})
+    assert good.status_code == 200
+    body = good.json()
+    assert body["configured"] is True
+    assert body["source"] == "ui_override"
+    assert body["masked_preview"] == "abc1••••t789"
+
+
+def test_generate_enriches_fal_auth_error_with_key_hint(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def failing_subscribe(self: Any, application: str, arguments: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError('Cannot access application "fal-ai/nano-banana-pro". Authentication is required.')
+
+    monkeypatch.setattr("fal_client.AsyncClient.subscribe", failing_subscribe)
+
+    res = test_client.post(
+        "/api/generate",
+        headers={"X-Fal-Key": 'Key "bad_id:bad_secret"'},
+        json={
+            "model_id": "sana",
+            "operation": "generate",
+            "prompt": "Test prompt",
+            "aspect_ratio": "1:1",
+        },
+    )
+    assert res.status_code == 502
+    detail = res.json()["detail"]
+    assert "Authentication is required" in detail
+    assert "key_id:key_secret" in detail

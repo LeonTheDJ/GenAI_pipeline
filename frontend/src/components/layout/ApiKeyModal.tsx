@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, KeyRound, RotateCcw, ShieldCheck, X } from 'lucide-react';
-import { studioApi } from '../../api/client';
+import { normalizeFalKey, studioApi } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
 import { formatKeyStatusDetailLabel } from '../../types/studio';
 import { useEscapeKey } from '../ui/useEscapeKey';
@@ -31,11 +31,18 @@ export function ApiKeyModal() {
   const handleVerify = async () => {
     setVerifying(true);
     setFeedback(null);
+    const cleaned = normalizeFalKey(draftKey);
+    if (cleaned !== draftKey) {
+      setDraftKey(cleaned);
+    }
     try {
-      const res = await studioApi.verifyKey(draftKey.trim());
+      const res = await studioApi.verifyKey(cleaned);
       setFeedback({
         type: 'ok',
-        text: `Key ready (${res.source === 'ui_override' ? 'Custom UI Key' : 'Server .env Key'}: ${res.masked_preview ?? ''})`,
+        text:
+          res.source === 'ui_override'
+            ? `Key format valid (Custom UI Key: ${res.masked_preview ?? ''}). Click "Save Key Settings" to apply.`
+            : `Server .env Key ready (${res.masked_preview ?? ''}).`,
       });
     } catch (err) {
       setFeedback({
@@ -48,7 +55,7 @@ export function ApiKeyModal() {
   };
 
   const handleSave = async () => {
-    await saveCustomApiKey(draftKey);
+    await saveCustomApiKey(normalizeFalKey(draftKey));
     setOpen(false);
   };
 
