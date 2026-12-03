@@ -2,11 +2,6 @@
 
 A local-first web prototype for creative and marketing teams to generate, evaluate, compare, and iteratively refine campaign visuals across multiple `fal.ai` image generation models and modular post-processing tools.
 
-> [!IMPORTANT]
-> **Sessions: Example Session & New Sessions**
-> - **Bundled Example Session:** On first launch, the app automatically seeds a pre-built **Example Session** with sample assets and a full creative graph so you can explore **Studio View**, **Node Canvas**, and all client-side post-processing tools right away (0.00 EUR spend).
-> - **Create a New Session:** Click **`New Session`** in the top navigation bar at any time to start a fresh campaign, or use the session dropdown to switch between or delete sessions.
-
 ---
 
 ## Architektur (Architecture)
@@ -135,6 +130,12 @@ cd backend
 ## How to Use the App
 
 1. **Configure Your API Key:** Click the **API Key** pill or **Settings** icon in the top-right header to enter or update your `fal.ai` key at runtime (or set `FAL_KEY` in `backend/.env`).
+
+> [!IMPORTANT]
+> **Sessions: Example Session & New Sessions**
+> - **Bundled Example Session:** On first launch, the app automatically seeds a pre-built **Example Session** with sample assets and a full creative graph so you can explore **Studio View**, **Node Canvas**, and all client-side post-processing tools right away (0.00 EUR spend).
+> - **Create a New Session:** Click **`New Session`** in the top navigation bar at any time to start a fresh campaign, or use the session dropdown to switch between or delete sessions.
+
 2. **Explore the Example Session or Create a New One:**
    - Use the **Session** dropdown in the navigation bar to explore the pre-seeded **Example Session** and see a complete multi-step creative workflow.
    - Click **`New Session`**, enter a campaign name, and press **Create** to start a fresh workspace.
