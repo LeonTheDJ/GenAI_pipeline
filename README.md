@@ -90,6 +90,9 @@ cd GenAI_pipeline
 ```
 `setup.bat` automatically creates `backend/.env`, installs Python 3.11 (via `uv` + `winget` if needed) and Node.js LTS (if needed), installs all dependencies, and builds `frontend/dist`.
 
+> [!NOTE]
+> On a fresh Windows machine or VM where `uv` or Node.js are not yet installed, `setup.bat` installs them via `winget` and may not pick up the updated `PATH` within the same shell session. If a step fails or stops after installing a prerequisite, reopen your terminal (if needed) and run `.\setup.bat` again—you may need to run it multiple times until it finishes with `Setup complete!`.
+
 - **Start dev servers:** `start_dev.cmd` (opens `http://localhost:5173`, API docs at `http://localhost:8000/docs`)
 - **Stop dev servers:** `stop_dev.cmd`
 
