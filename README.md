@@ -2,6 +2,11 @@
 
 A local-first web prototype for creative and marketing teams to generate, evaluate, compare, and iteratively refine campaign visuals across multiple `fal.ai` image generation models and modular post-processing tools.
 
+> [!IMPORTANT]
+> **Sessions: Example Session & New Sessions**
+> - **Bundled Example Session:** On first launch, the app automatically seeds a pre-built **Example Session** with sample assets and a full creative graph so you can explore **Studio View**, **Node Canvas**, and all client-side post-processing tools right away (0.00 EUR spend).
+> - **Create a New Session:** Click **`New Session`** in the top navigation bar at any time to start a fresh campaign, or use the session dropdown to switch between or delete sessions.
+
 ---
 
 ## Architektur (Architecture)
@@ -28,11 +33,6 @@ GenAI Provider (fal.ai Serverless Queue API)
 Every creative session is represented as a **Directed Acyclic Graph (DAG)** shared by two synchronized workspace views:
 1. **Studio View (Default for Marketing Users):** Guided prompt composer with plain-language quality presets and transparent cost badges, aspect-ratio format presets (`1:1 Post`, `4:5 Feed`, `3:4 Portrait`, `9:16 Story`, `16:9 Banner`), zoomable hero inspection stage with alpha-mask preview, one-click iterative actions (*Refine/Restyle*, *Remove Bg*, *Upscale*, *Color Correct*, *Blur*, *Add Text Styled*, *Transform*, *Blend Images*, *Compare Side-by-Side*, *Upload Reference*), and a chronological session history sidebar.
 2. **Node Canvas View (`@xyflow/react`):** Renders the exact same session as connected **Creative Cards** with typed image, mask, and text handles. Power users can expand **Advanced Parameters** (`seed`, `guidance_scale`, `strength`, `num_inference_steps`, `style_preset`, `negative_prompt`), wire reusable prompt/mask/layer nodes, branch new iterations by dragging from any output handle, and compare multiple outputs side-by-side.
-
-Detailed planning documents:
-- System Architecture: [architecture.md](planning/architecture.md)
-- Frontend Wireframes & UX Spec: [wireframes.md](planning/wireframes.md)
-- Implementation Plan: [implementation_plan.md](planning/implementation_plan.md)
 
 ---
 
@@ -65,7 +65,21 @@ Different `fal.ai` endpoints expect different sizing schemas (`image_size` prese
 | **Nano Banana Pro** | Google | `fal-ai/nano-banana-pro` | `generate` | Flagship Gemini 3 Pro Image generation with native `4:5` support and accurate typography | Studio (~0.14 EUR/img) |
 | **Nano Banana Pro Edit** | Google | `fal-ai/nano-banana-pro/edit` | `edit`, `variation` | Multimodal identity- and typography-preserving scene editing (`image_urls` + `aspect_ratio`) | Studio (~0.14 EUR/img) |
 
-**Budget Safety Guardrail:** `ModelRegistry` (`backend/app/adapters/registry.py`) strictly whitelists only the 9 image endpoints above and explicitly blocks video/3D endpoints.
+#### AI Utility Models (Background Removal & Upscaling)
+
+In addition to the 9 generative/editing adapters above, `backend/app/adapters/` provides dedicated adapters for segmentation (`birefnet_rembg.py`) and AI upscaling (`upscale.py`):
+
+| Model | Category | `fal.ai` Endpoint | Parameter Normalization & Output | Tier & Est. Cost |
+| :--- | :--- | :--- | :--- | :--- |
+| **BiRefNet (Fast)** | Background Removal | `fal-ai/birefnet` | `output_format="png"`, `refine_foreground=True`; extracts RGBA cutout + grayscale alpha mask | Budget (~0.001 EUR/img) |
+| **BiRefNet v2 (Fine Edges)** | Background Removal | `fal-ai/birefnet/v2` | `output_format="png"`, `refine_foreground=True`; fine hair & fur edge segmentation | Budget (~0.002 EUR/img) |
+| **Bria Commercial Cutout** | Background Removal | `fal-ai/bria/background/remove` | Commercial-grade subject isolation; extracts RGBA cutout + grayscale alpha mask | Studio (~0.018 EUR/img) |
+| **Real-ESRGAN (Medium)** | Upscale | `fal-ai/esrgan` | Proportional scaling (`scale`, PNG output) capped at 4x with alpha preservation | Budget (~0.002 EUR/img) |
+| **AuraSR v2 (Fast 4x)** | Upscale | `fal-ai/aura-sr` | Fast 4x super-resolution (`upscaling_factor=4`) with alpha preservation | Budget (~0.004 EUR/img) |
+| **SeedVR2 (High)** | Upscale | `fal-ai/seedvr/upscale/image` | High-detail factor upscaling (`upscale_mode="factor"`) capped at 4x | Studio (~0.015 EUR/img) |
+| **Clarity Upscaler (Creative)** | Upscale | `fal-ai/clarity-upscaler` | Creative detail-enhancing upscaler (`upscale_factor`, `enable_safety_checker=True`) | Studio (~0.030 EUR/img) |
+
+**Budget Safety Guardrail:** `ModelRegistry` (`backend/app/adapters/registry.py`) strictly whitelists only the 9 image generation/editing endpoints above (paired with the 3 background-removal and 4 upscaling endpoints) and explicitly blocks video/3D endpoints.
 
 ---
 
@@ -78,11 +92,10 @@ Developed using **Antigravity** (AI IDE & coding agent) paired with custom works
 
 ---
 
-## Setup & Execution
+## Setup & Execution (Windows)
 
-### Option 1: Quick Local Setup (Windows, macOS, Linux)
+### Option 1: Quick Local Setup (Windows)
 
-#### Windows
 ```powershell
 git clone <repo-url>
 cd GenAI_pipeline
@@ -95,30 +108,6 @@ cd GenAI_pipeline
 
 - **Start dev servers:** `start_dev.cmd` (opens `http://localhost:5173`, API docs at `http://localhost:8000/docs`)
 - **Stop dev servers:** `stop_dev.cmd`
-
-#### macOS / Linux
-
-> [!NOTE]
-> Primary development and testing for this prototype are done on Windows. The macOS/Linux steps below are provided as a best-effort reference, have **not** been tested, and are not guaranteed to work out of the box.
-
-```bash
-git clone <repo-url>
-cd GenAI_pipeline
-cp backend/.env.example backend/.env
-
-# Backend (Terminal 1)
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-
-# Frontend (Terminal 2)
-cd frontend
-npm install
-npm run dev
-```
-Open **`http://localhost:5173`** in your browser (FastAPI Swagger docs at `http://localhost:8000/docs`).
 
 #### Swapping the `fal.ai` API Key
 You can set `FAL_KEY=...` in `backend/.env` as the default key, or enter/swap your `fal.ai` API key anytime at runtime inside the web UI via the top-right **API Key Configured / Settings** button (sent per request via `X-Fal-Key`).
@@ -136,13 +125,28 @@ Output: `dist\GenAIStudio\GenAIStudio.exe` (stores user sessions and assets in `
 ---
 
 ### Run Automated Tests (Spends 0.00 EUR API Budget)
-* **Linux / macOS:**
-  ```bash
-  cd backend
-  ./.venv/bin/pytest -v
-  ```
-* **Windows (PowerShell):**
-  ```powershell
-  cd backend
-  .\.venv\Scripts\pytest.exe -v
-  ```
+```powershell
+cd backend
+.\.venv\Scripts\pytest.exe -v
+```
+
+---
+
+## How to Use the App
+
+1. **Configure Your API Key:** Click the **API Key** pill or **Settings** icon in the top-right header to enter or update your `fal.ai` key at runtime (or set `FAL_KEY` in `backend/.env`).
+2. **Explore the Example Session or Create a New One:**
+   - Use the **Session** dropdown in the navigation bar to explore the pre-seeded **Example Session** and see a complete multi-step creative workflow.
+   - Click **`New Session`**, enter a campaign name, and press **Create** to start a fresh workspace.
+3. **Generate & Iterate in Studio View:**
+   - Enter a prompt in the **Prompt Composer**, choose a quality preset (Budget or Studio tier) and target format (`1:1`, `4:5`, `3:4`, `9:16`, `16:9`), and click **Generate**.
+   - Select any generated image on the stage or in the **Session History** sidebar to apply downstream actions:
+     - **AI Tools:** *Refine / Restyle* (instructional editing), *Remove Bg* (`BiRefNet` / `Bria` cutout + mask extraction), or *Upscale* (`2K` / `4K` / `Custom` up to 4x).
+     - **Zero-Cost Local Tools (`0.00 EUR`):** *Color Correct*, *Blur*, *Add Text Styled*, *Transform*, and *Blend Images* (all rendered client-side in real time).
+   - Click any existing effect step in **Session History** to re-open and adjust its parameters in-place.
+4. **Switch to Node Canvas View:**
+   - Click **Node Canvas** in the navigation bar to view and edit the exact same session as an interactive node graph.
+   - Drag from any output handle to branch variations, wire reusable **Text (Prompt)** or **Load Image** nodes, or expand **Advanced Parameters** (`seed`, `guidance_scale`, `strength`, `steps`, `negative_prompt`) on any generation card.
+5. **Compare & Monitor Budget:**
+   - Toggle **Compare** on two or more completed nodes and click **Compare Side-by-Side** in the header to inspect differences.
+   - Click the **Budget Monitor** in the top-right header to track cumulative `fal.ai` spend against the project budget, and use **Undo / Redo** in the navigation bar to revert or replay graph changes.

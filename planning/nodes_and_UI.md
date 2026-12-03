@@ -129,7 +129,26 @@ This document defines the functional node architecture, data contracts, executio
 
 ---
 
-### 1.8 Blend Images Node
+### 1.8 Upscale Image Node (`upscale`)
+- **Inputs (1 Wire per Handle):**
+  - `input` (`Image (RGBA)`): Source image to upscale (singular dot).
+- **Parameters:**
+  - `preset` (`enum`: `2k`, `4k`, `custom`, default: `2k`): Proportional target resolution preset (`2k` = 2048px long edge, `4k` = 4096px long edge, or `custom` width/height, capped at 4x input dimensions).
+  - `model_id` (`enum`, default: `fal-ai/esrgan`):
+    - `fal-ai/esrgan` (~0.002€ — Real-ESRGAN Medium, Budget)
+    - `fal-ai/aura-sr` (~0.004€ — AuraSR v2 Fast 4x, Budget)
+    - `fal-ai/seedvr/upscale/image` (~0.015€ — SeedVR2 High, Studio)
+    - `fal-ai/clarity-upscaler` (~0.030€ — Clarity Upscaler Creative, Studio)
+- **Outputs:**
+  - `image` (`Image (RGBA)`): Upscaled image preserving aspect ratio and RGBA alpha channel.
+- **Execution Engine:**
+  - **AI Cloud Upscaling (`fal.ai`):** Runs on-demand via **"Apply & Commit Upscale"** (Studio) or **"Run Upscale"** (Canvas), enforces a strict 4x max scale cap, and logs exact spend in the budget ledger.
+- **Studio (Non-Node) UI Implementation:**
+  - "Upscale" panel in the Left Sidebar with `2K` / `4K` / `Custom` resolution controls, quality/model selector, and explicit commit button.
+
+---
+
+### 1.9 Blend Images Node (`blend_images`)
 - **Inputs (1 Wire per Handle):**
   - `image_1` (`Image (RGBA)`): Bottom background layer (singular dot).
   - `image_2` (`Image (RGBA)`): Top overlay layer — preserves `image_2`'s native RGBA alpha channel so cutouts blend cleanly without background (singular dot).
@@ -152,15 +171,35 @@ This document defines the functional node architecture, data contracts, executio
 
 ---
 
-### 1.9 Generation Card Node
+### 1.10 Base Generation Node (`generate`)
 - **Inputs:**
-  - `prompt` (`string`, wired from `Text Node` or internal input).
-  - `negative_prompt` (`string`, optional, wired from `Text Node`).
-  - `reference_image` (`Image (RGBA)`, optional, wired from `Load Image`, upstream generation, or `Blend Images`).
+  - `image` (`Image (RGBA)`, optional): Optional reference image wired from `Load Image`, upstream generation, or tool node.
+  - `text` (`string`, optional): Optional upstream prompt wired from `Text (Prompt)` Node (overrides/augments internal prompt).
+- **Parameters:**
+  - `model_id`: Text-to-image model (`NVIDIA Sana`, `SDXL Lightning`, `FLUX.1 Schnell`, `Recraft V3`, `Google Imagen 4`, `Nano Banana Pro`) selected via Quality Presets or Advanced Parameters.
+  - `aspect_ratio`: Target format (`1:1`, `4:5`, `3:4`, `9:16`, `16:9`).
+  - `advanced_parameters`: Model-specific parameters (`seed`, `steps`, `guidance_scale`, `style_preset`, `negative_prompt`, etc.).
 - **Outputs:**
   - `image` (`Image (RGBA)`): Generated AI image.
 - **Execution Engine:**
-  - On-demand execution via "Generate" button, routing through the FastAPI multi-model adapter registry to fal.ai endpoints.
+  - On-demand execution via **"Generate"** button, routing through the FastAPI multi-model adapter registry to `fal.ai` endpoints.
+
+---
+
+### 1.11 Instructional Edit / Refine Image Node (`edit`)
+- **Inputs:**
+  - `image` (`Image (RGBA)`): Source image to modify or restyle.
+  - `text` (`string`, optional): Optional upstream edit instruction wired from `Text (Prompt)` Node.
+- **Parameters:**
+  - `model_id`: Image-to-image / instructional edit model (`FLUX.2 [turbo] Edit`, `FLUX.2 [pro] Edit`, `Nano Banana Pro Edit`). Also normalizes legacy `variation` operations.
+  - `aspect_ratio`: Target output format (`1:1`, `4:5`, `3:4`, `9:16`, `16:9`).
+  - `advanced_parameters`: Model-specific parameters (`seed`, `strength`, `guidance_scale`, `num_inference_steps`, etc.).
+- **Outputs:**
+  - `image` (`Image (RGBA)`): Edited / refined AI image.
+- **Execution Engine:**
+  - On-demand execution via **"Generate"** / **"Refine"** button, routing through the FastAPI adapter registry to `fal.ai` image-editing endpoints.
+- **Studio (Non-Node) UI Implementation:**
+  - **"Refine / Restyle"** action in Studio View opens the guided instructional edit composer with quality presets (`FLUX.2 [turbo] Edit` vs `FLUX.2 [pro] Edit` / `Nano Banana Pro Edit`) and branches a new `edit` node downstream.
 
 ---
 
@@ -194,4 +233,4 @@ This document defines the functional node architecture, data contracts, executio
 3. **Execution Separation:**
    - **Zero-Latency Local Nodes (`0.00€`):** `Transform`, `Color Correct`, `Blur`, `Add Text Styled`, and `Blend Images` execute deterministically client-side at 60fps via HTML5 Canvas 2D (no AI model).
    - **Budget Segmentation Node:** `Remove Background` calls `fal-ai/birefnet` (`~0.001€` default, or `birefnet/v2` / `bria` via Advanced Options) and extracts both RGBA cutout and grayscale alpha mask.
-   - **Cloud Generative Nodes:** `Generation Card` runs through Fal.ai with cost estimation and credit protection.
+   - **Cloud Generative & AI Utility Nodes:** `Base Generation` (`generate`), `Instructional Edit` (`edit`), and `Upscale Image` (`upscale`, `fal-ai/esrgan` default or `aura-sr` / `seedvr` / `clarity-upscaler`) run through `fal.ai` with cost estimation and budget protection.
